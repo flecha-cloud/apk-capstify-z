@@ -57,9 +57,9 @@ class CapstifyApi(context: Context) {
     fun delete(path: String) = request("DELETE", path, null)
 
     private fun request(method: String, path: String, body: JSONObject?): JSONObject {
-        val url = BASE_URL.toHttpUrl().newBuilder()
-            .addPathSegments(path.removePrefix("/"))
-            .build()
+        // Parse the complete URL so query parameters (for example APK order pagination)
+        // are kept as query parameters instead of being encoded into the path.
+        val url = (BASE_URL + path.removePrefix("/")).toHttpUrl()
         val builder = Request.Builder().url(url).header("Accept", "application/json")
         when (method) {
             "GET" -> builder.get()

@@ -137,6 +137,9 @@ fun OrderHomeScreen(
     products: List<ProductData>,
     loadingProducts: Boolean,
     connectionMessage: String,
+    hasMoreOrders: Boolean,
+    loadingMoreOrders: Boolean,
+    onLoadMoreOrders: () -> Unit,
     onRefreshProducts: () -> Unit,
     onOrdersChanged: (List<OrderData>) -> Unit,
     onCreateProcessingOrder: suspend (OrderData) -> RemoteOrderResult,
@@ -570,6 +573,32 @@ fun OrderHomeScreen(
                             onOrdersChanged(updated)
                         }
                     )
+                }
+            }
+        }
+
+        if (hasMoreOrders) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onLoadMoreOrders,
+                enabled = !loadingMoreOrders,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Purple),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Purple),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                if (loadingMoreOrders) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = Purple
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Memuat pesanan...")
+                } else {
+                    Text("Muat Pesanan Lainnya")
                 }
             }
         }

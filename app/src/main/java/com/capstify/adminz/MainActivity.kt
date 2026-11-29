@@ -69,6 +69,9 @@ private fun CapstifyApp(api: CapstifyApi) {
     var orders by remember {
         mutableStateOf(OrderStorage.load(context))
     }
+    var remoteOrdersCursor by remember { mutableStateOf<Long?>(null) }
+    var hasMoreRemoteOrders by remember { mutableStateOf(false) }
+    var loadingMoreRemoteOrders by remember { mutableStateOf(false) }
 
     var products by remember {
         mutableStateOf<List<ProductData>>(emptyList())
@@ -83,10 +86,18 @@ private fun CapstifyApp(api: CapstifyApi) {
         OrderStorage.save(context, updated)
     }
 
-    suspend fun loadRemoteOrders() {
+    suspend fun loadRemoteOrders(reset: Boolean = true) {
+        if (loadingMoreRemoteOrders) return
+        if (!reset && !hasMoreRemoteOrders) return
+        loadingMoreRemoteOrders = true
         try {
+            val cursor = if (reset) null else remoteOrdersCursor
+            val query = buildString {
+                append("/api/apk/orders?limit=100")
+                if (cursor != null) append("&beforeId=").append(cursor)
+            }
             val result = withContext(Dispatchers.IO) {
-                api.get("/api/apk/orders")
+                api.get(query)
             }
             val array = result.optJSONArray("orders") ?: org.json.JSONArray()
             val remoteOrders = mutableListOf<OrderData>()
@@ -131,11 +142,20 @@ private fun CapstifyApp(api: CapstifyApi) {
                     )
                 )
             }
+            val nextCursorValue = result.optLong("nextCursor", 0L)
+            val pageHasMore = result.optBoolean("hasMore", false)
+            val existingRemote = if (reset) emptyList() else orders.filter { it.synced }
             val drafts = orders.filter { !it.synced }
-            val merged = remoteOrders + drafts
-            saveOrders(merged)
+            val mergedRemote = (existingRemote + remoteOrders)
+                .distinctBy { it.remoteOrderId }
+                .sortedByDescending { it.remoteOrderId }
+            saveOrders(mergedRemote + drafts)
+            remoteOrdersCursor = if (nextCursorValue > 0L) nextCursorValue else null
+            hasMoreRemoteOrders = pageHasMore && remoteOrdersCursor != null
         } catch (e: Exception) {
             message = e.message ?: "Gagal menyinkronkan daftar pesanan."
+        } finally {
+            loadingMoreRemoteOrders = false
         }
     }
 
@@ -267,10 +287,15 @@ private fun CapstifyApp(api: CapstifyApi) {
         products = products,
         loadingProducts = loadingProducts,
         connectionMessage = message,
+        hasMoreOrders = hasMoreRemoteOrders,
+        loadingMoreOrders = loadingMoreRemoteOrders,
+        onLoadMoreOrders = {
+            scope.launch { loadRemoteOrders(reset = false) }
+        },
         onRefreshProducts = {
             scope.launch {
                 loadProducts()
-                loadRemoteOrders()
+                loadRemoteOrders(reset = true)
             }
         },
         onOrdersChanged = { updated ->
