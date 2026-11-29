@@ -83,6 +83,62 @@ private fun CapstifyApp(api: CapstifyApi) {
         OrderStorage.save(context, updated)
     }
 
+    suspend fun loadRemoteOrders() {
+        try {
+            val result = withContext(Dispatchers.IO) {
+                api.get("/api/apk/orders")
+            }
+            val array = result.optJSONArray("orders") ?: org.json.JSONArray()
+            val remoteOrders = mutableListOf<OrderData>()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val isoDate = item.optString("order_date")
+                val displayDate = try {
+                    java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                        .parse(isoDate)?.let { date ->
+                            java.text.SimpleDateFormat("dd-MM-yyyy", java.util.Locale("id", "ID")).format(date)
+                        } ?: isoDate
+                } catch (_: Exception) { isoDate }
+                val remoteStatus = item.optString("order_status", "processing").lowercase()
+                val localStatus = when (remoteStatus) {
+                    "new", "pending" -> "Menunggu Proses"
+                    "shipped" -> "OTW Kirim"
+                    "delivered", "completed" -> "Dah Kelar Bre"
+                    "cancelled" -> "Dibatalkan"
+                    else -> "Packing Dulu Bre"
+                }
+                val remoteId = item.optLong("id")
+                remoteOrders.add(
+                    OrderData(
+                        id = remoteId,
+                        platform = item.optString("platform"),
+                        product = item.optString("product"),
+                        quantity = item.optInt("quantity").toString(),
+                        price = item.optDouble("total_amount").toLong().toString(),
+                        orderNumber = item.optString("order_number"),
+                        orderDate = displayDate,
+                        courier = item.optString("courier"),
+                        tracking = item.optString("tracking_number"),
+                        city = "",
+                        recipient = item.optString("customer_name"),
+                        address = item.optString("shipping_address"),
+                        status = localStatus,
+                        locked = true,
+                        productId = 0L,
+                        customerPhone = item.optString("customer_phone"),
+                        synced = true,
+                        remoteOrderId = remoteId
+                    )
+                )
+            }
+            val drafts = orders.filter { !it.synced }
+            val merged = remoteOrders + drafts
+            saveOrders(merged)
+        } catch (e: Exception) {
+            message = e.message ?: "Gagal menyinkronkan daftar pesanan."
+        }
+    }
+
     suspend fun loadProducts() {
         loadingProducts = true
 
@@ -133,6 +189,7 @@ private fun CapstifyApp(api: CapstifyApi) {
 
             loggedIn = true
             loadProducts()
+            loadRemoteOrders()
 
         } catch (e: Exception) {
             if (e is ApiHttpException && e.statusCode == 401) {
@@ -191,6 +248,7 @@ private fun CapstifyApp(api: CapstifyApi) {
                         loggedIn = true
                         password = ""
                         loadProducts()
+                        loadRemoteOrders()
 
                     } catch (e: Exception) {
                         message = e.message ?: "Login gagal."
@@ -210,7 +268,10 @@ private fun CapstifyApp(api: CapstifyApi) {
         loadingProducts = loadingProducts,
         connectionMessage = message,
         onRefreshProducts = {
-            scope.launch { loadProducts() }
+            scope.launch {
+                loadProducts()
+                loadRemoteOrders()
+            }
         },
         onOrdersChanged = { updated ->
             saveOrders(updated)
@@ -224,6 +285,7 @@ private fun CapstifyApp(api: CapstifyApi) {
                         .put("platform", order.platform)
                         .put("productId", order.productId)
                         .put("quantity", order.quantity.toInt())
+                        .put("orderDate", order.orderDate)
                         .put("customerName", order.recipient)
                         .put("customerPhone", order.customerPhone)
                         .put("address", "${order.address}, ${order.city}".trim(' ', ','))

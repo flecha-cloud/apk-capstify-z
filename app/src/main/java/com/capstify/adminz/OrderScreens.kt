@@ -244,6 +244,7 @@ fun OrderHomeScreen(
                     scope.launch {
                         try {
                             val apiStatus = when (nextStatus) {
+                                "Packing Dulu Bre" -> "processing"
                                 "OTW Kirim" -> "shipped"
                                 "Dah Kelar Bre" -> "delivered"
                                 else -> throw IllegalArgumentException("Perubahan status tidak valid.")
@@ -453,9 +454,11 @@ fun OrderHomeScreen(
         ) {
             listOf(
                 "Semua",
+                "Menunggu Proses",
                 "Packing Dulu Bre",
                 "OTW Kirim",
-                "Dah Kelar Bre"
+                "Dah Kelar Bre",
+                "Dibatalkan"
             ).forEach { status ->
                 FilterChip(
                     selected = filter == status,
@@ -463,9 +466,11 @@ fun OrderHomeScreen(
                     label = {
                         Text(
                             when (status) {
+                                "Menunggu Proses" -> "Menunggu"
                                 "Packing Dulu Bre" -> "Packing"
                                 "OTW Kirim" -> "OTW"
                                 "Dah Kelar Bre" -> "Selesai"
+                                "Dibatalkan" -> "Batal"
                                 else -> "Semua"
                             },
                             fontSize = 11.sp
@@ -659,7 +664,18 @@ fun OrderEditor(
     var cityExpanded by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    val dateState = rememberDatePickerState()
+    val initialDateMillis = remember(order?.id, order?.orderDate) {
+        try {
+            order?.orderDate?.takeIf { it.isNotBlank() }?.let {
+                SimpleDateFormat("dd-MM-yyyy", Locale("id", "ID")).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }.parse(it)?.time
+            }
+        } catch (_: Exception) { null }
+    }
+    val dateState = key(order?.id, order?.orderDate) {
+        rememberDatePickerState(initialSelectedDateMillis = initialDateMillis)
+    }
 
     val selectedProduct = products.find {
         it.id == productId
@@ -734,7 +750,13 @@ fun OrderEditor(
                 else -> order.status
             }}", color = White)
 
-            if (order.status == "Packing Dulu Bre" && order.remoteOrderId > 0L) {
+            if (order.status == "Menunggu Proses" && order.remoteOrderId > 0L) {
+                Button(
+                    onClick = { onAdvance(order, "Packing Dulu Bre") },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Purple)
+                ) { Text("Mulai Proses", color = White) }
+            } else if (order.status == "Packing Dulu Bre" && order.remoteOrderId > 0L) {
                 Button(
                     onClick = { onAdvance(order, "OTW Kirim") },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
