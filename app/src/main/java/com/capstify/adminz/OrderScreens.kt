@@ -139,7 +139,8 @@ fun OrderHomeScreen(
     connectionMessage: String,
     onRefreshProducts: () -> Unit,
     onOrdersChanged: (List<OrderData>) -> Unit,
-    onCompleteOrder: suspend (OrderData) -> Unit,
+    onCreateProcessingOrder: suspend (OrderData) -> RemoteOrderResult,
+    onUpdateOrderStatus: suspend (Long, String) -> Unit,
     onLogout: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
@@ -205,55 +206,59 @@ fun OrderHomeScreen(
             loadingProducts = loadingProducts,
             onRefreshProducts = onRefreshProducts,
             onSave = { order ->
-                val updated = if (selected == null) {
-                    orders + order
-                } else {
-                    orders.map {
-                        if (it.id == order.id) order else it
-                    }
-                }
-
-                onOrdersChanged(updated)
-                showForm = false
-                selected = null
-            },
-            onComplete = { order ->
                 if (!completing && !order.synced) {
                     completing = true
                     completionError = ""
-
                     scope.launch {
                         try {
-                            // Kirim pesanan ke website terlebih dahulu.
-                            onCompleteOrder(order)
-
-                            // Tandai selesai hanya setelah website berhasil.
-                            val completed = order.copy(
-                                status = "Dah Kelar Bre",
-                                synced = true
-                            )
-
-                            val updated = if (selected == null) {
-                                orders + completed
-                            } else {
-                                orders.map {
-                                    if (it.id == completed.id) {
-                                        completed
-                                    } else {
-                                        it
-                                    }
-                                }
+                            val remote = onCreateProcessingOrder(order)
+                            val localStatus = when (remote.status) {
+                                "shipped" -> "OTW Kirim"
+                                "delivered" -> "Dah Kelar Bre"
+                                else -> "Packing Dulu Bre"
                             }
-
+                            val processed = order.copy(
+                                status = localStatus,
+                                synced = true,
+                                remoteOrderId = remote.id
+                            )
+                            val updated = if (selected == null) orders + processed else orders.map {
+                                if (it.id == processed.id) processed else it
+                            }
                             onOrdersChanged(updated)
-
                             showForm = false
                             selected = null
-                            celebration = true
-
+                            onRefreshProducts()
                         } catch (e: Exception) {
-                            completionError = e.message
-                                ?: "Gagal mengirim pesanan ke website."
+                            completionError = e.message ?: "Gagal menyimpan pesanan ke website."
+                        } finally {
+                            completing = false
+                        }
+                    }
+                }
+            },
+            onAdvance = { order, nextStatus ->
+                if (!completing && order.synced && order.remoteOrderId > 0L) {
+                    completing = true
+                    completionError = ""
+                    scope.launch {
+                        try {
+                            val apiStatus = when (nextStatus) {
+                                "OTW Kirim" -> "shipped"
+                                "Dah Kelar Bre" -> "delivered"
+                                else -> throw IllegalArgumentException("Perubahan status tidak valid.")
+                            }
+                            onUpdateOrderStatus(order.remoteOrderId, apiStatus)
+                            val updatedOrder = order.copy(status = nextStatus)
+                            onOrdersChanged(orders.map {
+                                if (it.id == updatedOrder.id) updatedOrder else it
+                            })
+                            showForm = false
+                            selected = null
+                            if (nextStatus == "Dah Kelar Bre") celebration = true
+                            onRefreshProducts()
+                        } catch (e: Exception) {
+                            completionError = e.message ?: "Gagal memperbarui status di website."
                         } finally {
                             completing = false
                         }
@@ -601,7 +606,7 @@ fun OrderEditor(
     loadingProducts: Boolean,
     onRefreshProducts: () -> Unit,
     onSave: (OrderData) -> Unit,
-    onComplete: (OrderData) -> Unit,
+    onAdvance: (OrderData, String) -> Unit,
     onCancel: () -> Unit
 ) {
     var platform by remember(order?.id) {
@@ -711,6 +716,48 @@ fun OrderEditor(
             fontSize = 23.sp,
             fontWeight = FontWeight.Bold
         )
+
+        if (order?.synced == true) {
+            Text(
+                "Pesanan sudah tersinkron ke website. Detail dikunci agar data APK dan website tetap sama.",
+                color = Green,
+                fontSize = 13.sp
+            )
+            Text("Nomor: ${order.orderNumber}", color = White)
+            Text("Produk: ${order.product}", color = White)
+            Text("Jumlah: ${order.quantity}", color = White)
+            Text("Penerima: ${order.recipient}", color = White)
+            Text("Status: ${when (order.status) {
+                "Packing Dulu Bre" -> "Diproses"
+                "OTW Kirim" -> "Dikirim"
+                "Dah Kelar Bre" -> "Selesai"
+                else -> order.status
+            }}", color = White)
+
+            if (order.status == "Packing Dulu Bre" && order.remoteOrderId > 0L) {
+                Button(
+                    onClick = { onAdvance(order, "OTW Kirim") },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Purple)
+                ) { Text("OTW Kirim", color = White) }
+            } else if (order.status == "OTW Kirim" && order.remoteOrderId > 0L) {
+                Button(
+                    onClick = { onAdvance(order, "Dah Kelar Bre") },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green)
+                ) { Text("Dah Kelar Bre", color = Black) }
+            } else if (order.status == "Dah Kelar Bre") {
+                Text("Pesanan sudah selesai.", color = Green)
+            } else {
+                Text("Pesanan tersinkron dari versi lama. Lanjutkan perubahan status melalui website.", color = Grey)
+            }
+
+            OutlinedButton(
+                onClick = onCancel,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Kembali", color = White) }
+            return@Column
+        }
 
         if (order?.locked == true) {
             Text(
@@ -1051,6 +1098,24 @@ fun OrderEditor(
                     orderDate.isBlank() ->
                         "Tanggal pesanan wajib dipilih."
 
+                    courier.isBlank() ->
+                        "Kurir wajib diisi."
+
+                    tracking.isBlank() ->
+                        "Nomor resi wajib diisi."
+
+                    city.isBlank() ->
+                        "Tujuan wajib diisi."
+
+                    recipient.isBlank() ->
+                        "Nama penerima wajib diisi."
+
+                    phone.isBlank() ->
+                        "Nomor HP wajib diisi."
+
+                    address.isBlank() ->
+                        "Alamat wajib diisi."
+
                     else -> ""
                 }
 
@@ -1081,90 +1146,6 @@ fun OrderEditor(
             )
         ) {
             Text("Simpan Pesanan", color = White)
-        }
-
-        Button(
-            onClick = {
-                error = when {
-                    order?.synced == true ->
-                        "Pesanan ini sudah pernah dikirim ke website."
-
-                    selectedProduct == null ->
-                        "Pilih produk terlebih dahulu."
-
-                    quantity <= 0 ->
-                        "Jumlah harus lebih dari 0."
-
-                    quantity > stock ->
-                        "Stok tidak mencukupi."
-
-                    orderNumber.isBlank() ->
-                        "Nomor pesanan wajib diisi."
-
-                    orderDate.isBlank() ->
-                        "Tanggal pesanan wajib dipilih."
-
-                    courier.isBlank() ->
-                        "Kurir wajib diisi."
-
-                    tracking.isBlank() ->
-                        "Nomor resi wajib diisi."
-
-                    city.isBlank() ->
-                        "Tujuan wajib diisi."
-
-                    recipient.isBlank() ->
-                        "Nama penerima wajib diisi."
-
-                    phone.isBlank() ->
-                        "Nomor HP wajib diisi."
-
-                    address.isBlank() ->
-                        "Alamat wajib diisi."
-
-                    else -> ""
-                }
-
-                if (
-                    error.isBlank() &&
-                    selectedProduct != null &&
-                    order?.synced != true
-                ) {
-                    onComplete(
-                        createOrder(
-                            old = order,
-                            platform = platform,
-                            product = selectedProduct,
-                            quantity = quantity,
-                            orderNumber = orderNumber,
-                            orderDate = orderDate,
-                            courier = courier,
-                            tracking = tracking,
-                            city = city,
-                            recipient = recipient,
-                            phone = phone,
-                            address = address
-                        ).copy(status = "Dah Kelar Bre")
-                    )
-                }
-            },
-            enabled = order?.synced != true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Green,
-                disabledContainerColor = DarkCard
-            )
-        ) {
-            Text(
-                if (order?.synced == true) {
-                    "Sudah Dikirim ke Website"
-                } else {
-                    "Dah Kelar Bre"
-                },
-                color = if (order?.synced == true) Grey else Black
-            )
         }
 
         OutlinedButton(
@@ -1206,7 +1187,8 @@ private fun createOrder(
         locked = old?.locked ?: false,
         productId = product.id,
         customerPhone = phone,
-        synced = old?.synced ?: false
+        synced = old?.synced ?: false,
+        remoteOrderId = old?.remoteOrderId ?: 0L
     )
 }
 

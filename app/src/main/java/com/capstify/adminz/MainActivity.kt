@@ -215,29 +215,41 @@ private fun CapstifyApp(api: CapstifyApi) {
         onOrdersChanged = { updated ->
             saveOrders(updated)
         },
-        onCompleteOrder = { order ->
-    withContext(Dispatchers.IO) {
-        api.post(
-            "/api/apk/complete-order",
-            org.json.JSONObject()
-                .put("orderNumber", order.orderNumber)
-                .put("platform", order.platform)
-                .put("productId", order.productId)
-                .put("quantity", order.quantity.toInt())
-                .put("customerName", order.recipient)
-                .put("customerPhone", order.customerPhone)
-                .put(
-                    "address",
-                    "${order.address}, ${order.city}".trim(' ', ',')
+        onCreateProcessingOrder = { order ->
+            val remote = withContext(Dispatchers.IO) {
+                val result = api.post(
+                    "/api/apk/orders",
+                    org.json.JSONObject()
+                        .put("orderNumber", order.orderNumber)
+                        .put("platform", order.platform)
+                        .put("productId", order.productId)
+                        .put("quantity", order.quantity.toInt())
+                        .put("customerName", order.recipient)
+                        .put("customerPhone", order.customerPhone)
+                        .put("address", "${order.address}, ${order.city}".trim(' ', ','))
+                        .put("courier", order.courier)
+                        .put("trackingNumber", order.tracking)
+                        .put("paymentStatus", "unpaid")
                 )
-                .put("courier", order.courier)
-                .put("trackingNumber", order.tracking)
-                .put("paymentStatus", "unpaid")
-        )
-    }
-
-    loadProducts()
-},
+                val remoteId = result.optLong("orderId", 0L)
+                if (remoteId <= 0L) throw java.io.IOException("Website tidak mengembalikan ID pesanan.")
+                RemoteOrderResult(
+                    id = remoteId,
+                    status = result.optString("orderStatus", "processing").lowercase()
+                )
+            }
+            loadProducts()
+            remote
+        },
+        onUpdateOrderStatus = { remoteOrderId, status ->
+            withContext(Dispatchers.IO) {
+                api.post(
+                    "/api/orders/$remoteOrderId/status",
+                    org.json.JSONObject().put("status", status)
+                )
+            }
+            loadProducts()
+        },
         onLogout = {
             scope.launch {
                 try {
