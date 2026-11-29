@@ -17,6 +17,11 @@ data class ProductData(
         get() = if (variant.isBlank()) name else "$name - $variant"
 }
 
+data class RemoteOrderResult(
+    val id: Long,
+    val status: String
+)
+
 data class OrderData(
     val id: Long,
     val platform: String,
@@ -34,7 +39,8 @@ data class OrderData(
     val locked: Boolean = false,
     val productId: Long = 0L,
     val customerPhone: String = "",
-    val synced: Boolean = false
+    val synced: Boolean = false,
+    val remoteOrderId: Long = 0L
 )
 
 object OrderStorage {
@@ -82,7 +88,8 @@ object OrderStorage {
                             locked = item.optBoolean("locked", false),
                             productId = item.optLong("productId", 0L),
                             customerPhone = item.optString("customerPhone"),
-                            synced = item.optBoolean("synced", false)
+                            synced = item.optBoolean("synced", false),
+                            remoteOrderId = item.optLong("remoteOrderId", 0L)
                         )
                     )
                 }
@@ -117,6 +124,7 @@ object OrderStorage {
                 put("productId", order.productId)
                 put("customerPhone", order.customerPhone)
                 put("synced", order.synced)
+                put("remoteOrderId", order.remoteOrderId)
             }
 
             jsonArray.put(item)
