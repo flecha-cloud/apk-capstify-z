@@ -1,5 +1,8 @@
 package com.capstify.adminz
 
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -143,11 +146,56 @@ fun OrderHomeScreen(
     var selected by remember { mutableStateOf<OrderData?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var celebration by remember { mutableStateOf(false) }
+    var showExitConfirm by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var completing by remember { mutableStateOf(false) }
     var completionError by remember { mutableStateOf("") }
+
+    // Tombol Back menutup formulir terlebih dahulu. Di halaman utama,
+    // tampilkan konfirmasi agar aplikasi tidak langsung tertutup.
+    BackHandler(enabled = true) {
+        if (showForm) {
+            if (!completing) {
+                showForm = false
+                selected = null
+                completionError = ""
+            }
+        } else {
+            showExitConfirm = true
+        }
+    }
+
+    if (showExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirm = false },
+            containerColor = DarkCard,
+            title = { Text("Keluar dari aplikasi?", color = White) },
+            text = {
+                Text(
+                    "Pilih Keluar untuk menutup aplikasi, atau Batal untuk tetap menggunakannya.",
+                    color = Grey
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showExitConfirm = false
+                        (context as? Activity)?.finish()
+                    }
+                ) {
+                    Text("Keluar", color = Purple)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirm = false }) {
+                    Text("Batal", color = Grey)
+                }
+            }
+        )
+    }
 
     if (showForm) {
         OrderEditor(

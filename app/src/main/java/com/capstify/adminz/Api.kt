@@ -21,7 +21,7 @@ class PersistentCookieJar(context: Context) : CookieJar {
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val existing = prefs.getStringSet("cookies", emptySet())?.toMutableSet() ?: mutableSetOf()
-        cookies.filter { it.name == "__Host-capstify_session" }.forEach { cookie ->
+        cookies.filter { it.name == "capstify_session" }.forEach { cookie ->
             existing.removeAll { it.startsWith(cookie.name + "=") }
             if (cookie.expiresAt > System.currentTimeMillis()) existing.add(cookie.toString())
         }

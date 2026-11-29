@@ -92,6 +92,7 @@ private fun CapstifyApp(api: CapstifyApi) {
             }
 
             val array = result.optJSONArray("products")
+                ?: result.optJSONArray("data")
             val loaded = mutableListOf<ProductData>()
 
             if (array != null) {
