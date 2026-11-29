@@ -39,6 +39,8 @@ class PersistentCookieJar(context: Context) : CookieJar {
     fun clear() = prefs.edit().remove("cookies").apply()
 }
 
+class ApiHttpException(val statusCode: Int, message: String) : IOException(message)
+
 class CapstifyApi(context: Context) {
     private val jar = PersistentCookieJar(context)
     private val client = OkHttpClient.Builder()
@@ -72,7 +74,7 @@ class CapstifyApi(context: Context) {
                 JSONObject().put("message", "Respons server tidak dapat dibaca.")
             }
             if (!response.isSuccessful) {
-                throw IOException(data.optString("message").ifBlank { "Koneksi gagal (${response.code})." })
+                throw ApiHttpException(response.code, data.optString("message").ifBlank { "Koneksi gagal (${response.code})." })
             }
             if (!data.optBoolean("success", true)) {
                 throw IOException(data.optString("message").ifBlank { "Permintaan gagal." })

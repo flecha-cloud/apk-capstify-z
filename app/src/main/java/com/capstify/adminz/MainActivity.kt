@@ -134,8 +134,15 @@ private fun CapstifyApp(api: CapstifyApi) {
             loggedIn = true
             loadProducts()
 
-        } catch (_: Exception) {
-            loggedIn = false
+        } catch (e: Exception) {
+            if (e is ApiHttpException && e.statusCode == 401) {
+                api.clearSession()
+                loggedIn = false
+            } else {
+                // A network/server failure does not prove that the saved session expired.
+                loggedIn = true
+                message = "Tidak dapat memeriksa sesi karena koneksi bermasalah. Data lokal tetap bisa dibuka; coba muat ulang saat internet tersedia."
+            }
         }
 
         checkingSession = false
@@ -201,6 +208,7 @@ private fun CapstifyApp(api: CapstifyApi) {
         orders = orders,
         products = products,
         loadingProducts = loadingProducts,
+        connectionMessage = message,
         onRefreshProducts = {
             scope.launch { loadProducts() }
         },

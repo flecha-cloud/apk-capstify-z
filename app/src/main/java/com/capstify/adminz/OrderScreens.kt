@@ -136,6 +136,7 @@ fun OrderHomeScreen(
     orders: List<OrderData>,
     products: List<ProductData>,
     loadingProducts: Boolean,
+    connectionMessage: String,
     onRefreshProducts: () -> Unit,
     onOrdersChanged: (List<OrderData>) -> Unit,
     onCompleteOrder: suspend (OrderData) -> Unit,
@@ -382,6 +383,15 @@ fun OrderHomeScreen(
                     tint = Grey
                 )
             }
+        }
+
+        if (connectionMessage.isNotBlank()) {
+            Text(
+                connectionMessage,
+                color = Red,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
         }
 
         Spacer(Modifier.height(16.dp))
