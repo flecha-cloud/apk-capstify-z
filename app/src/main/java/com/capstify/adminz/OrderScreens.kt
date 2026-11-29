@@ -698,6 +698,7 @@ fun OrderEditor(
             order?.orderDate?.takeIf { it.isNotBlank() }?.let {
                 SimpleDateFormat("dd-MM-yyyy", Locale("id", "ID")).apply {
                     timeZone = java.util.TimeZone.getTimeZone("UTC")
+                    isLenient = false
                 }.parse(it)?.time
             }
         } catch (_: Exception) { null }
@@ -1006,7 +1007,9 @@ fun OrderEditor(
                                 orderDate = SimpleDateFormat(
                                     "dd-MM-yyyy",
                                     Locale("id", "ID")
-                                ).format(Date(it))
+                                ).apply {
+                                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                                }.format(Date(it))
                             }
                             showDatePicker = false
                         }
@@ -1288,7 +1291,8 @@ fun OrderCard(
                 }
 
                 IconButton(
-                    onClick = onToggleLock
+                    onClick = onToggleLock,
+                    enabled = !order.synced
                 ) {
                     Icon(
                         imageVector = if (order.locked) {
