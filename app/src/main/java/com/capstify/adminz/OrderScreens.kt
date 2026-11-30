@@ -1255,7 +1255,7 @@ fun OrderCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = !order.locked) {
+            .clickable(enabled = order.synced || !order.locked) {
                 onClick()
             },
         shape = RoundedCornerShape(16.dp),
@@ -1300,12 +1300,12 @@ fun OrderCard(
                         } else {
                             Icons.Default.LockOpen
                         },
-                        contentDescription = if (order.locked) {
-                            "Buka kunci pesanan"
-                        } else {
-                            "Kunci pesanan"
+                        contentDescription = when {
+                            order.synced -> "Pesanan tersinkronisasi"
+                            order.locked -> "Buka kunci pesanan"
+                            else -> "Kunci pesanan"
                         },
-                        tint = if (order.locked) Red else Green
+                        tint = if (order.synced) Green else if (order.locked) Red else Green
                     )
                 }
             }
@@ -1369,7 +1369,14 @@ fun OrderCard(
                     )
                 }
 
-                if (order.locked) {
+                if (order.synced) {
+                    Text(
+                        "TERSINKRON",
+                        color = Green,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else if (order.locked) {
                     Text(
                         "TERKUNCI",
                         color = Red,
