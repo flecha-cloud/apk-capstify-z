@@ -119,10 +119,12 @@ private fun CapstifyApp(api: CapstifyApi) {
                     val remoteStatus = item.optString("order_status", "processing").lowercase()
                     val localStatus = when (remoteStatus) {
                         "new", "pending" -> "Menunggu Proses"
+                        "processing" -> "Diproses"
+                        "packed" -> "Dikemas"
                         "shipped" -> "OTW Kirim"
                         "delivered", "completed" -> "Dah Kelar Bre"
                         "cancelled" -> "Dibatalkan"
-                        else -> "Packing Dulu Bre"
+                        else -> "Diproses"
                     }
                     val remoteId = item.optLong("id")
                     remoteOrders.add(
@@ -140,6 +142,7 @@ private fun CapstifyApp(api: CapstifyApi) {
                             recipient = item.optString("customer_name"),
                             address = item.optString("shipping_address"),
                             status = localStatus,
+                            paymentMethod = item.optString("payment_method", "non_cod").lowercase(),
                             locked = true,
                             productId = 0L,
                             customerPhone = item.optString("customer_phone"),
@@ -327,6 +330,7 @@ private fun CapstifyApp(api: CapstifyApi) {
                         .put("courier", order.courier)
                         .put("trackingNumber", order.tracking)
                         .put("paymentStatus", "unpaid")
+                        .put("paymentMethod", order.paymentMethod)
                 )
                 val remoteId = result.optLong("orderId", 0L)
                 if (remoteId <= 0L) throw java.io.IOException("Website tidak mengembalikan ID pesanan.")

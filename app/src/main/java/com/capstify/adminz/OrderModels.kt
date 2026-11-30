@@ -35,7 +35,8 @@ data class OrderData(
     val city: String = "",
     val recipient: String = "",
     val address: String = "",
-    val status: String = "Packing Dulu Bre",
+    val status: String = "Diproses",
+    val paymentMethod: String = "non_cod",
     val locked: Boolean = false,
     val productId: Long = 0L,
     val customerPhone: String = "",
@@ -81,10 +82,8 @@ object OrderStorage {
                             city = item.optString("city"),
                             recipient = item.optString("recipient"),
                             address = item.optString("address"),
-                            status = item.optString(
-                                "status",
-                                "Packing Dulu Bre"
-                            ),
+                            status = item.optString("status", "Diproses"),
+                            paymentMethod = item.optString("paymentMethod", "non_cod"),
                             locked = item.optBoolean("locked", false),
                             productId = item.optLong("productId", 0L),
                             customerPhone = item.optString("customerPhone"),
@@ -120,6 +119,7 @@ object OrderStorage {
                 put("recipient", order.recipient)
                 put("address", order.address)
                 put("status", order.status)
+                put("paymentMethod", order.paymentMethod)
                 put("locked", order.locked)
                 put("productId", order.productId)
                 put("customerPhone", order.customerPhone)

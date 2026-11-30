@@ -216,9 +216,10 @@ fun OrderHomeScreen(
                         try {
                             val remote = onCreateProcessingOrder(order)
                             val localStatus = when (remote.status) {
+                                "packed" -> "Dikemas"
                                 "shipped" -> "OTW Kirim"
                                 "delivered" -> "Dah Kelar Bre"
-                                else -> "Packing Dulu Bre"
+                                else -> "Diproses"
                             }
                             val processed = order.copy(
                                 status = localStatus,
@@ -247,7 +248,8 @@ fun OrderHomeScreen(
                     scope.launch {
                         try {
                             val apiStatus = when (nextStatus) {
-                                "Packing Dulu Bre" -> "processing"
+                                "Diproses" -> "processing"
+                                "Dikemas" -> "packed"
                                 "OTW Kirim" -> "shipped"
                                 "Dah Kelar Bre" -> "delivered"
                                 else -> throw IllegalArgumentException("Perubahan status tidak valid.")
@@ -458,7 +460,8 @@ fun OrderHomeScreen(
             listOf(
                 "Semua",
                 "Menunggu Proses",
-                "Packing Dulu Bre",
+                "Diproses",
+                "Dikemas",
                 "OTW Kirim",
                 "Dah Kelar Bre",
                 "Dibatalkan"
@@ -470,7 +473,8 @@ fun OrderHomeScreen(
                         Text(
                             when (status) {
                                 "Menunggu Proses" -> "Menunggu"
-                                "Packing Dulu Bre" -> "Packing"
+                                "Diproses" -> "Proses"
+                                "Dikemas" -> "Dikemas"
                                 "OTW Kirim" -> "OTW"
                                 "Dah Kelar Bre" -> "Selesai"
                                 "Dibatalkan" -> "Batal"
@@ -687,6 +691,10 @@ fun OrderEditor(
         mutableStateOf(order?.address ?: "")
     }
 
+    var paymentMethod by remember(order?.id) {
+        mutableStateOf(order?.paymentMethod ?: "non_cod")
+    }
+
     var error by remember { mutableStateOf("") }
     var platformExpanded by remember { mutableStateOf(false) }
     var productExpanded by remember { mutableStateOf(false) }
@@ -773,8 +781,9 @@ fun OrderEditor(
             Text("Produk: ${order.product}", color = White)
             Text("Jumlah: ${order.quantity}", color = White)
             Text("Penerima: ${order.recipient}", color = White)
+            Text("Pembayaran: ${if (order.paymentMethod == "cod") "COD" else "Non-COD"}", color = White)
             Text("Status: ${when (order.status) {
-                "Packing Dulu Bre" -> "Diproses"
+                "Dikemas" -> "Dikemas"
                 "OTW Kirim" -> "Dikirim"
                 "Dah Kelar Bre" -> "Selesai"
                 else -> order.status
@@ -782,16 +791,22 @@ fun OrderEditor(
 
             if (order.status == "Menunggu Proses" && order.remoteOrderId > 0L) {
                 Button(
-                    onClick = { onAdvance(order, "Packing Dulu Bre") },
+                    onClick = { onAdvance(order, "Diproses") },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Purple)
                 ) { Text("Mulai Proses", color = White) }
-            } else if (order.status == "Packing Dulu Bre" && order.remoteOrderId > 0L) {
+            } else if (order.status == "Diproses" && order.remoteOrderId > 0L) {
+                Button(
+                    onClick = { onAdvance(order, "Dikemas") },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Purple)
+                ) { Text("Mulai Dikemas", color = White) }
+            } else if (order.status == "Dikemas" && order.remoteOrderId > 0L) {
                 Button(
                     onClick = { onAdvance(order, "OTW Kirim") },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Purple)
-                ) { Text("OTW Kirim", color = White) }
+                ) { Text("Tandai Dikirim", color = White) }
             } else if (order.status == "OTW Kirim" && order.remoteOrderId > 0L) {
                 Button(
                     onClick = { onAdvance(order, "Dah Kelar Bre") },
@@ -1033,6 +1048,32 @@ fun OrderEditor(
 
         Divider(color = DarkCard)
 
+        Text("Metode Pembayaran", color = Grey, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilterChip(
+                selected = paymentMethod == "cod",
+                onClick = { paymentMethod = "cod" },
+                label = { Text("COD") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Purple,
+                    selectedLabelColor = White,
+                    labelColor = Grey
+                )
+            )
+            FilterChip(
+                selected = paymentMethod == "non_cod",
+                onClick = { paymentMethod = "non_cod" },
+                label = { Text("Non-COD") },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Purple,
+                    selectedLabelColor = White,
+                    labelColor = Grey
+                )
+            )
+        }
+
+        Divider(color = DarkCard)
+
         Text(
             "Informasi Pengiriman",
             color = White,
@@ -1187,7 +1228,8 @@ fun OrderEditor(
                             city = city,
                             recipient = recipient,
                             phone = phone,
-                            address = address
+                            address = address,
+                            paymentMethod = paymentMethod
                         )
                     )
                 }
@@ -1222,7 +1264,8 @@ private fun createOrder(
     city: String,
     recipient: String,
     phone: String,
-    address: String
+    address: String,
+    paymentMethod: String
 ): OrderData {
     return OrderData(
         id = old?.id ?: System.currentTimeMillis(),
@@ -1237,7 +1280,8 @@ private fun createOrder(
         city = city,
         recipient = recipient,
         address = address,
-        status = old?.status ?: "Packing Dulu Bre",
+        status = old?.status ?: "Diproses",
+        paymentMethod = paymentMethod,
         locked = old?.locked ?: false,
         productId = product.id,
         customerPhone = phone,
@@ -1336,6 +1380,12 @@ fun OrderCard(
                 fontSize = 13.sp
             )
 
+            Text(
+                "Pembayaran: ${if (order.paymentMethod == "cod") "COD" else "Non-COD"}",
+                color = Grey,
+                fontSize = 13.sp
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1347,7 +1397,7 @@ fun OrderCard(
                         "Dah Kelar Bre" ->
                             Green.copy(alpha = 0.15f)
 
-                        "OTW Kirim" ->
+                        "Dikemas", "OTW Kirim" ->
                             Purple.copy(alpha = 0.2f)
 
                         else ->
@@ -1358,7 +1408,7 @@ fun OrderCard(
                         order.status,
                         color = when (order.status) {
                             "Dah Kelar Bre" -> Green
-                            "OTW Kirim" -> Purple
+                            "Dikemas", "OTW Kirim" -> Purple
                             else -> White
                         },
                         fontSize = 11.sp,
