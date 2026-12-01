@@ -144,6 +144,7 @@ fun OrderHomeScreen(
     onOrdersChanged: (List<OrderData>) -> Unit,
     onCreateProcessingOrder: suspend (OrderData) -> RemoteOrderResult,
     onUpdateOrderStatus: suspend (OrderData, String) -> Unit,
+    onRefundOrder: suspend (OrderData, Long, Boolean) -> Unit,
     onLogout: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
@@ -208,6 +209,7 @@ fun OrderHomeScreen(
             products = products,
             loadingProducts = loadingProducts,
             onRefreshProducts = onRefreshProducts,
+            onRefundOrder = onRefundOrder,
             onSave = { order ->
                 if (!completing && !order.synced) {
                     completing = true
@@ -654,10 +656,13 @@ fun OrderEditor(
     products: List<ProductData>,
     loadingProducts: Boolean,
     onRefreshProducts: () -> Unit,
+    onRefundOrder: suspend (OrderData, Long, Boolean) -> Unit,
     onSave: (OrderData) -> Unit,
     onAdvance: (OrderData, String) -> Unit,
     onCancel: () -> Unit
 ) {
+    val editorScope = rememberCoroutineScope()
+
     var platform by remember(order?.id) { mutableStateOf(order?.platform ?: "TikTok") }
     var orderNumber by remember(order?.id) { mutableStateOf(order?.orderNumber ?: "") }
     var orderDate by remember(order?.id) {
@@ -671,6 +676,10 @@ fun OrderEditor(
     var phone by remember(order?.id) { mutableStateOf(order?.customerPhone ?: "") }
     var address by remember(order?.id) { mutableStateOf(order?.address ?: "") }
     var error by remember { mutableStateOf("") }
+    var showRefundDialog by remember(order?.id) { mutableStateOf(false) }
+    var refundInput by remember(order?.id) { mutableStateOf(order?.refundAmount?.toString() ?: "0") }
+    var returnStockInput by remember(order?.id) { mutableStateOf(false) }
+    var refundLoading by remember { mutableStateOf(false) }
     var platformExpanded by remember { mutableStateOf(false) }
     val lines = remember(order?.id) {
         mutableStateListOf<OrderLineDraft>().apply {
@@ -703,6 +712,18 @@ fun OrderEditor(
             }
             Text("Pembayaran: ${if (order.paymentMethod == "cod") "COD" else "Non-COD"}", color = White)
             Text("Status: ${order.status}", color = White)
+            if (order.status in listOf("OTW Kirim", "Dah Kelar Bre")) {
+                if (order.refundAmount > 0L) {
+                    Text("Total refund tercatat: Rp${java.text.NumberFormat.getIntegerInstance(Locale("id", "ID")).format(order.refundAmount)} (${if (order.refundAmount >= (order.price.toLongOrNull() ?: Long.MAX_VALUE)) "Penuh" else "Sebagian"})", color = Grey)
+                }
+                Text("Stok barang dikembalikan: ${if (order.stockReturned) "Ya" else "Tidak"}", color = Grey)
+                Button(
+                    onClick = { refundInput = order.refundAmount.toString(); returnStockInput = false; showRefundDialog = true },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Purple)
+                ) { Text("Catat / Perbarui Refund", color = White) }
+            }
+
 
             if (order.status == "Diproses" && order.remoteOrderId > 0L) {
                 Divider(color = DarkCard)
@@ -734,6 +755,49 @@ fun OrderEditor(
                 Text("Pesanan sudah selesai.", color = Green)
             }
             OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Kembali", color = White) }
+            if (showRefundDialog && order != null) {
+                AlertDialog(
+                    onDismissRequest = { if (!refundLoading) showRefundDialog = false },
+                    containerColor = DarkCard,
+                    title = { Text("Catat Refund", color = White) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Masukkan TOTAL refund kumulatif (bukan nominal tambahan).", color = Grey)
+                            OutlinedTextField(value = refundInput, onValueChange = { refundInput = it.filter { ch -> ch.isDigit() } }, label = { Text("Total refund (Rp)") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                            if (error.isNotBlank()) Text(error, color = Red)
+                            if (!order.stockReturned) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = returnStockInput, onCheckedChange = { returnStockInput = it })
+                                    Text("SEMUA barang sudah kembali dan layak dijual (stok seluruh item)", color = White)
+                                }
+                            } else {
+                                Text("Stok sudah pernah dikembalikan dan tidak dapat dikembalikan lagi.", color = Grey)
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = !refundLoading, onClick = {
+                            val amount = refundInput.toLongOrNull() ?: 0L
+                            if (amount <= 0L || amount < order.refundAmount || amount > (order.price.toLongOrNull() ?: 0L)) {
+                                error = "Nominal harus lebih dari 0, tidak boleh turun, dan maksimal sebesar nilai pesanan."
+                            } else {
+                                refundLoading = true
+                                error = ""
+                                editorScope.launch {
+                                    try {
+                                        onRefundOrder(order, amount, returnStockInput && !order.stockReturned)
+                                        showRefundDialog = false
+                                        onCancel()
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Gagal menyimpan refund."
+                                    } finally { refundLoading = false }
+                                }
+                            }
+                        }) { Text(if (refundLoading) "Menyimpan..." else "Simpan", color = Purple) }
+                    },
+                    dismissButton = { TextButton(onClick = { showRefundDialog = false }, enabled = !refundLoading) { Text("Batal", color = Grey) } }
+                )
+            }
             return@Column
         }
 

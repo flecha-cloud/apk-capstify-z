@@ -124,6 +124,8 @@ private fun CapstifyApp(api: CapstifyApi) {
                         "shipped" -> "OTW Kirim"
                         "delivered", "completed" -> "Dah Kelar Bre"
                         "cancelled" -> "Dibatalkan"
+                        "partially_refunded" -> "Refund Sebagian"
+                        "refunded" -> "Refund Penuh"
                         else -> "Diproses"
                     }
                     val remoteId = item.optLong("id")
@@ -164,7 +166,9 @@ private fun CapstifyApp(api: CapstifyApi) {
                             customerPhone = item.optString("customer_phone").ifBlank { shippingDetails.optString("phone") },
                             synced = true,
                             remoteOrderId = remoteId,
-                            items = remoteLines
+                            items = remoteLines,
+                            refundAmount = item.optLong("refund_amount", 0L),
+                            stockReturned = item.optInt("stock_returned", 0) == 1
                         )
                     )
                 }
@@ -380,6 +384,18 @@ private fun CapstifyApp(api: CapstifyApi) {
                 )
             }
             loadProducts()
+        },
+        onRefundOrder = { order, refundAmount, returnStock ->
+            withContext(Dispatchers.IO) {
+                api.post(
+                    "/api/orders/${order.remoteOrderId}/refund",
+                    org.json.JSONObject()
+                        .put("refundAmount", refundAmount)
+                        .put("returnStock", returnStock)
+                )
+            }
+            loadProducts()
+            loadRemoteOrders(reset = true)
         },
         onLogout = {
             scope.launch {

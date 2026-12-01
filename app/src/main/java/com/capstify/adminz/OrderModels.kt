@@ -49,7 +49,9 @@ data class OrderData(
     val customerPhone: String = "",
     val synced: Boolean = false,
     val remoteOrderId: Long = 0L,
-    val items: List<OrderLineData> = emptyList()
+    val items: List<OrderLineData> = emptyList(),
+    val refundAmount: Long = 0L,
+    val stockReturned: Boolean = false
 )
 
 object OrderStorage {
@@ -97,6 +99,8 @@ object OrderStorage {
                             customerPhone = item.optString("customerPhone"),
                             synced = item.optBoolean("synced", false),
                             remoteOrderId = item.optLong("remoteOrderId", 0L),
+                            refundAmount = item.optLong("refundAmount", 0L),
+                            stockReturned = item.optBoolean("stockReturned", false),
                             items = item.optJSONArray("items")?.let { lines ->
                                 buildList {
                                     for (lineIndex in 0 until lines.length()) {
@@ -146,6 +150,8 @@ object OrderStorage {
                 put("customerPhone", order.customerPhone)
                 put("synced", order.synced)
                 put("remoteOrderId", order.remoteOrderId)
+                put("refundAmount", order.refundAmount)
+                put("stockReturned", order.stockReturned)
                 put("items", JSONArray().apply {
                     order.items.forEach { line ->
                         put(JSONObject().apply {
