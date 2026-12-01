@@ -709,7 +709,7 @@ fun OrderEditor(
                 Text("Informasi Pengiriman", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(value = courier, onValueChange = { courier = it }, label = { Text("Kurir / Logistik") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                 OutlinedTextField(value = tracking, onValueChange = { tracking = it }, label = { Text("Nomor resi") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
-                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("Tujuan / Kota") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("Tujuan / Kota (opsional)") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                 OutlinedTextField(value = recipient, onValueChange = { recipient = it }, label = { Text("Nama penerima (opsional)") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Nomor HP (opsional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                 OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Alamat lengkap (opsional)") }, minLines = 2, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
@@ -718,7 +718,6 @@ fun OrderEditor(
                         error = when {
                             courier.isBlank() -> "Kurir wajib diisi."
                             tracking.isBlank() -> "Nomor resi wajib diisi."
-                            city.isBlank() -> "Tujuan / kota wajib diisi."
                             else -> ""
                         }
                         if (error.isBlank()) onAdvance(order.copy(courier = courier, tracking = tracking, city = city, recipient = recipient, customerPhone = phone, address = address), "Dikemas")
