@@ -22,6 +22,13 @@ data class RemoteOrderResult(
     val status: String
 )
 
+data class OrderLineData(
+    val productId: Long = 0L,
+    val productName: String,
+    val quantity: Int,
+    val totalPrice: Long
+)
+
 data class OrderData(
     val id: Long,
     val platform: String,
@@ -41,7 +48,8 @@ data class OrderData(
     val productId: Long = 0L,
     val customerPhone: String = "",
     val synced: Boolean = false,
-    val remoteOrderId: Long = 0L
+    val remoteOrderId: Long = 0L,
+    val items: List<OrderLineData> = emptyList()
 )
 
 object OrderStorage {
@@ -88,7 +96,20 @@ object OrderStorage {
                             productId = item.optLong("productId", 0L),
                             customerPhone = item.optString("customerPhone"),
                             synced = item.optBoolean("synced", false),
-                            remoteOrderId = item.optLong("remoteOrderId", 0L)
+                            remoteOrderId = item.optLong("remoteOrderId", 0L),
+                            items = item.optJSONArray("items")?.let { lines ->
+                                buildList {
+                                    for (lineIndex in 0 until lines.length()) {
+                                        val line = lines.optJSONObject(lineIndex) ?: continue
+                                        add(OrderLineData(
+                                            productId = line.optLong("productId", 0L),
+                                            productName = line.optString("productName"),
+                                            quantity = line.optInt("quantity", 1),
+                                            totalPrice = line.optLong("totalPrice", 0L)
+                                        ))
+                                    }
+                                }
+                            } ?: emptyList()
                         )
                     )
                 }
@@ -125,6 +146,16 @@ object OrderStorage {
                 put("customerPhone", order.customerPhone)
                 put("synced", order.synced)
                 put("remoteOrderId", order.remoteOrderId)
+                put("items", JSONArray().apply {
+                    order.items.forEach { line ->
+                        put(JSONObject().apply {
+                            put("productId", line.productId)
+                            put("productName", line.productName)
+                            put("quantity", line.quantity)
+                            put("totalPrice", line.totalPrice)
+                        })
+                    }
+                })
             }
 
             jsonArray.put(item)

@@ -143,7 +143,7 @@ fun OrderHomeScreen(
     onRefreshProducts: () -> Unit,
     onOrdersChanged: (List<OrderData>) -> Unit,
     onCreateProcessingOrder: suspend (OrderData) -> RemoteOrderResult,
-    onUpdateOrderStatus: suspend (Long, String) -> Unit,
+    onUpdateOrderStatus: suspend (OrderData, String) -> Unit,
     onLogout: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
@@ -254,7 +254,7 @@ fun OrderHomeScreen(
                                 "Dah Kelar Bre" -> "delivered"
                                 else -> throw IllegalArgumentException("Perubahan status tidak valid.")
                             }
-                            onUpdateOrderStatus(order.remoteOrderId, apiStatus)
+                            onUpdateOrderStatus(order, apiStatus)
                             val updatedOrder = order.copy(status = nextStatus)
                             onOrdersChanged(orders.map {
                                 if (it.id == updatedOrder.id) updatedOrder else it
@@ -636,6 +636,17 @@ fun OrderHomeScreen(
         )
     }
 }
+private class OrderLineDraft(
+    initialName: String = "",
+    initialQuantity: String = "1",
+    initialTotal: String = ""
+) {
+    var name by mutableStateOf(initialName)
+    var quantity by mutableStateOf(initialQuantity)
+    var total by mutableStateOf(initialTotal)
+    var expanded by mutableStateOf(false)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderEditor(
@@ -647,647 +658,176 @@ fun OrderEditor(
     onAdvance: (OrderData, String) -> Unit,
     onCancel: () -> Unit
 ) {
-    var platform by remember(order?.id) {
-        mutableStateOf(order?.platform ?: "TikTok")
-    }
-
-    var productId by remember(order?.id) {
-        mutableStateOf(order?.productId ?: 0L)
-    }
-
-    var quantityText by remember(order?.id) {
-        mutableStateOf(order?.quantity ?: "1")
-    }
-
-    var orderNumber by remember(order?.id) {
-        mutableStateOf(order?.orderNumber ?: "")
-    }
-
+    var platform by remember(order?.id) { mutableStateOf(order?.platform ?: "TikTok") }
+    var orderNumber by remember(order?.id) { mutableStateOf(order?.orderNumber ?: "") }
     var orderDate by remember(order?.id) {
-        mutableStateOf(order?.orderDate ?: "")
+        mutableStateOf(order?.orderDate ?: SimpleDateFormat("dd-MM-yyyy", Locale("id", "ID")).format(Date()))
     }
-
-    var courier by remember(order?.id) {
-        mutableStateOf(order?.courier ?: "")
-    }
-
-    var tracking by remember(order?.id) {
-        mutableStateOf(order?.tracking ?: "")
-    }
-
-    var city by remember(order?.id) {
-        mutableStateOf(order?.city ?: "")
-    }
-
-    var recipient by remember(order?.id) {
-        mutableStateOf(order?.recipient ?: "")
-    }
-
-    var phone by remember(order?.id) {
-        mutableStateOf(order?.customerPhone ?: "")
-    }
-
-    var address by remember(order?.id) {
-        mutableStateOf(order?.address ?: "")
-    }
-
-    var paymentMethod by remember(order?.id) {
-        mutableStateOf(order?.paymentMethod ?: "non_cod")
-    }
-
+    var paymentMethod by remember(order?.id) { mutableStateOf(order?.paymentMethod ?: "non_cod") }
+    var courier by remember(order?.id) { mutableStateOf(order?.courier ?: "") }
+    var tracking by remember(order?.id) { mutableStateOf(order?.tracking ?: "") }
+    var city by remember(order?.id) { mutableStateOf(order?.city ?: "") }
+    var recipient by remember(order?.id) { mutableStateOf(order?.recipient ?: "") }
+    var phone by remember(order?.id) { mutableStateOf(order?.customerPhone ?: "") }
+    var address by remember(order?.id) { mutableStateOf(order?.address ?: "") }
     var error by remember { mutableStateOf("") }
     var platformExpanded by remember { mutableStateOf(false) }
-    var productExpanded by remember { mutableStateOf(false) }
-    var cityExpanded by remember { mutableStateOf(false) }
-    var showDatePicker by remember { mutableStateOf(false) }
-
-    val initialDateMillis = remember(order?.id, order?.orderDate) {
-        try {
-            order?.orderDate?.takeIf { it.isNotBlank() }?.let {
-                SimpleDateFormat("dd-MM-yyyy", Locale("id", "ID")).apply {
-                    timeZone = java.util.TimeZone.getTimeZone("UTC")
-                    isLenient = false
-                }.parse(it)?.time
+    val lines = remember(order?.id) {
+        mutableStateListOf<OrderLineDraft>().apply {
+            if (order == null) add(OrderLineDraft())
+            else if (order.items.isNotEmpty()) order.items.forEach {
+                add(OrderLineDraft(it.productName, it.quantity.toString(), it.totalPrice.toString()))
             }
-        } catch (_: Exception) { null }
+            else if (order.product.isNotBlank()) add(OrderLineDraft(order.product, order.quantity, order.price))
+        }
     }
-    val dateState = key(order?.id, order?.orderDate) {
-        rememberDatePickerState(initialSelectedDateMillis = initialDateMillis)
-    }
-
-    val selectedProduct = products.find {
-        it.id == productId
-    }
-
-    val quantity = quantityText.toIntOrNull() ?: 0
-    val stock = selectedProduct?.stock ?: 0
-
-    val cities = listOf(
-        "Jakarta",
-        "Bandung",
-        "Surabaya",
-        "Semarang",
-        "Yogyakarta",
-        "Malang",
-        "Bekasi",
-        "Depok",
-        "Tangerang",
-        "Bogor",
-        "Medan",
-        "Palembang",
-        "Makassar",
-        "Denpasar",
-        "Solo",
-        "Balikpapan",
-        "Pontianak",
-        "Banjarmasin",
-        "Pekanbaru",
-        "Padang",
-        "Batam",
-        "Cirebon",
-        "Kediri",
-        "Madiun",
-        "Jambi",
-        "Manado",
-        "Samarinda",
-        "Ambon",
-        "Jayapura"
-    )
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Black)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+        modifier = Modifier.fillMaxSize().background(Black).statusBarsPadding()
+            .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            if (order == null) "Pesanan Baru" else "Detail Pesanan",
-            color = White,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Text(if (order == null) "Pesanan Baru" else "Detail Pesanan", color = White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
 
         if (order?.synced == true) {
-            Text(
-                "Pesanan sudah tersinkron ke website. Detail dikunci agar data APK dan website tetap sama.",
-                color = Green,
-                fontSize = 13.sp
-            )
+            Text("Pesanan sudah tersinkron ke website.", color = Green, fontSize = 13.sp)
             Text("Nomor: ${order.orderNumber}", color = White)
-            Text("Produk: ${order.product}", color = White)
-            Text("Jumlah: ${order.quantity}", color = White)
-            Text("Penerima: ${order.recipient}", color = White)
+            Text("Platform: ${order.platform}", color = White)
+            Text("Rincian produk", color = Grey, fontWeight = FontWeight.SemiBold)
+            if (order.items.isNotEmpty()) {
+                order.items.forEach { line ->
+                    Text("${line.productName} · ${line.quantity} · ${java.text.NumberFormat.getCurrencyInstance(Locale("id", "ID")).format(line.totalPrice)}", color = White)
+                }
+            } else {
+                Text("${order.product} · ${order.quantity} · ${order.price}", color = White)
+            }
             Text("Pembayaran: ${if (order.paymentMethod == "cod") "COD" else "Non-COD"}", color = White)
-            Text("Status: ${when (order.status) {
-                "Dikemas" -> "Dikemas"
-                "OTW Kirim" -> "Dikirim"
-                "Dah Kelar Bre" -> "Selesai"
-                else -> order.status
-            }}", color = White)
+            Text("Status: ${order.status}", color = White)
 
-            if (order.status == "Menunggu Proses" && order.remoteOrderId > 0L) {
+            if (order.status == "Diproses" && order.remoteOrderId > 0L) {
+                Divider(color = DarkCard)
+                Text("Informasi Pengiriman", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                OutlinedTextField(value = courier, onValueChange = { courier = it }, label = { Text("Kurir / Logistik") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                OutlinedTextField(value = tracking, onValueChange = { tracking = it }, label = { Text("Nomor resi") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("Tujuan / Kota") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                OutlinedTextField(value = recipient, onValueChange = { recipient = it }, label = { Text("Nama penerima (opsional)") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Nomor HP (opsional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                OutlinedTextField(value = address, onValueChange = { address = it }, label = { Text("Alamat lengkap (opsional)") }, minLines = 2, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                 Button(
-                    onClick = { onAdvance(order, "Diproses") },
+                    onClick = {
+                        error = when {
+                            courier.isBlank() -> "Kurir wajib diisi."
+                            tracking.isBlank() -> "Nomor resi wajib diisi."
+                            city.isBlank() -> "Tujuan / kota wajib diisi."
+                            else -> ""
+                        }
+                        if (error.isBlank()) onAdvance(order.copy(courier = courier, tracking = tracking, city = city, recipient = recipient, customerPhone = phone, address = address), "Dikemas")
+                    },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Purple)
-                ) { Text("Mulai Proses", color = White) }
-            } else if (order.status == "Diproses" && order.remoteOrderId > 0L) {
-                Button(
-                    onClick = { onAdvance(order, "Dikemas") },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Purple)
-                ) { Text("Mulai Dikemas", color = White) }
+                ) { Text("Simpan Pengiriman & Mulai Dikemas", color = White) }
+                if (error.isNotBlank()) Text(error, color = Red)
             } else if (order.status == "Dikemas" && order.remoteOrderId > 0L) {
-                Button(
-                    onClick = { onAdvance(order, "OTW Kirim") },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Purple)
-                ) { Text("Tandai Dikirim", color = White) }
+                Button(onClick = { onAdvance(order, "OTW Kirim") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Tandai Dikirim", color = White) }
             } else if (order.status == "OTW Kirim" && order.remoteOrderId > 0L) {
-                Button(
-                    onClick = { onAdvance(order, "Dah Kelar Bre") },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Green)
-                ) { Text("Dah Kelar Bre", color = Black) }
+                Button(onClick = { onAdvance(order, "Dah Kelar Bre") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Tandai Selesai", color = Black) }
             } else if (order.status == "Dah Kelar Bre") {
                 Text("Pesanan sudah selesai.", color = Green)
-            } else {
-                Text("Pesanan tersinkron dari versi lama. Lanjutkan perubahan status melalui website.", color = Grey)
             }
-
-            OutlinedButton(
-                onClick = onCancel,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Kembali", color = White) }
+            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Kembali", color = White) }
             return@Column
         }
 
         if (order?.locked == true) {
-            Text(
-                "Pesanan ini terkunci. Buka kunci dari daftar pesanan untuk mengedit.",
-                color = Red
-            )
+            Text("Pesanan ini terkunci. Buka kunci dari daftar pesanan untuk mengedit.", color = Red)
+            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Kembali", color = White) }
             return@Column
         }
 
-        if (order?.synced == true) {
-            Text(
-                "Pesanan ini sudah berhasil dikirim ke website.",
-                color = Green,
-                fontSize = 13.sp
-            )
-        }
-
         Text("Platform", color = Grey)
-
-        ExposedDropdownMenuBox(
-            expanded = platformExpanded,
-            onExpandedChange = {
-                platformExpanded = !platformExpanded
-            }
-        ) {
-            OutlinedTextField(
-                value = platform,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Pilih platform") },
-                trailingIcon = {
-                    ExposedDropdownMenuDefaults.TrailingIcon(
-                        expanded = platformExpanded
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(),
-                colors = fieldColors()
-            )
-
-            ExposedDropdownMenu(
-                expanded = platformExpanded,
-                onDismissRequest = {
-                    platformExpanded = false
-                }
-            ) {
-                listOf("TikTok", "Shopee", "Web").forEach {
-                    DropdownMenuItem(
-                        text = { Text(it) },
-                        onClick = {
-                            platform = it
-                            platformExpanded = false
-                        }
-                    )
+        ExposedDropdownMenuBox(expanded = platformExpanded, onExpandedChange = { platformExpanded = !platformExpanded }) {
+            OutlinedTextField(value = platform, onValueChange = {}, readOnly = true, label = { Text("Pilih platform") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = platformExpanded) }, modifier = Modifier.fillMaxWidth().menuAnchor(), colors = fieldColors())
+            ExposedDropdownMenu(expanded = platformExpanded, onDismissRequest = { platformExpanded = false }) {
+                listOf("TikTok", "Shopee", "Web").forEach { option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = { platform = option; platformExpanded = false })
                 }
             }
         }
-
-        Text("Produk", color = Grey)
-
-        ExposedDropdownMenuBox(
-            expanded = productExpanded,
-            onExpandedChange = {
-                productExpanded = !productExpanded
-            }
-        ) {
-            OutlinedTextField(
-                value = selectedProduct?.displayName
-                    ?: "Pilih produk",
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Produk website") },
-                trailingIcon = {
-                    ExposedDropdownMenuDefaults.TrailingIcon(
-                        expanded = productExpanded
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(),
-                colors = fieldColors()
-            )
-
-            ExposedDropdownMenu(
-                expanded = productExpanded,
-                onDismissRequest = {
-                    productExpanded = false
-                }
-            ) {
-                products.forEach { product ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(product.displayName)
-                                Text(
-                                    "Stok: ${product.stock}",
-                                    color = Grey,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        },
-                        onClick = {
-                            productId = product.id
-                            productExpanded = false
-                        }
-                    )
-                }
-            }
-        }
-
-        if (loadingProducts) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = Purple,
-                    strokeWidth = 2.dp
-                )
-                Spacer(Modifier.width(8.dp))
-                Text("Memuat produk...", color = Grey)
-            }
-        } else if (products.isEmpty()) {
-            Text(
-                "Daftar produk kosong.",
-                color = Red
-            )
-            OutlinedButton(
-                onClick = onRefreshProducts,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Muat Ulang Produk")
-            }
-        }
-
-        OutlinedTextField(
-            value = quantityText,
-            onValueChange = {
-                quantityText = it.filter { c -> c.isDigit() }
-            },
-            label = { Text("Jumlah") },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number
-            ),
-            modifier = Modifier.fillMaxWidth(),
-            colors = fieldColors()
-        )
-
-        if (selectedProduct != null) {
-            Text(
-                "Stok tersedia: $stock",
-                color = if (quantity > stock) Red else Green,
-                fontSize = 13.sp
-            )
-        }
-
-        OutlinedTextField(
-            value = orderNumber,
-            onValueChange = { orderNumber = it },
-            label = { Text("Nomor pesanan") },
-            modifier = Modifier.fillMaxWidth(),
-            colors = fieldColors()
-        )
-
-        OutlinedTextField(
-            value = orderDate,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Tanggal pesanan") },
-            trailingIcon = {
-                IconButton(
-                    onClick = { showDatePicker = true }
-                ) {
-                    Icon(
-                        Icons.Default.CalendarMonth,
-                        contentDescription = "Pilih tanggal",
-                        tint = Purple
-                    )
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = fieldColors()
-        )
-
-        if (showDatePicker) {
-            DatePickerDialog(
-                onDismissRequest = {
-                    showDatePicker = false
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            dateState.selectedDateMillis?.let {
-                                orderDate = SimpleDateFormat(
-                                    "dd-MM-yyyy",
-                                    Locale("id", "ID")
-                                ).apply {
-                                    timeZone = java.util.TimeZone.getTimeZone("UTC")
-                                }.format(Date(it))
-                            }
-                            showDatePicker = false
-                        }
-                    ) {
-                        Text("Pilih", color = Purple)
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            showDatePicker = false
-                        }
-                    ) {
-                        Text("Batal", color = Grey)
-                    }
-                }
-            ) {
-                DatePicker(state = dateState)
-            }
-        }
+        OutlinedTextField(value = orderNumber, onValueChange = { orderNumber = it }, label = { Text("Nomor pesanan") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+        OutlinedTextField(value = orderDate, onValueChange = { orderDate = it }, label = { Text("Tanggal pesanan (DD-MM-YYYY)") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
 
         Divider(color = DarkCard)
+        Text("Produk dalam pesanan", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("Pilih dari katalog atau ketik nama produk baru. Isi total harga untuk setiap produk.", color = Grey, fontSize = 12.sp)
+        lines.forEachIndexed { index, line ->
+            Card(colors = CardDefaults.cardColors(containerColor = DarkCard), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Produk ${index + 1}", color = White, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        if (lines.size > 1) TextButton(onClick = { lines.remove(line) }) { Text("Hapus", color = Red) }
+                    }
+                    ExposedDropdownMenuBox(expanded = line.expanded, onExpandedChange = { line.expanded = !line.expanded }) {
+                        OutlinedTextField(value = line.name, onValueChange = { line.name = it; line.expanded = true }, label = { Text("Nama produk") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = line.expanded) }, modifier = Modifier.fillMaxWidth().menuAnchor(), colors = fieldColors())
+                        ExposedDropdownMenu(expanded = line.expanded, onDismissRequest = { line.expanded = false }) {
+                            products.filter { it.name.contains(line.name, ignoreCase = true) && line.name.isNotBlank() }.take(8).forEach { product ->
+                                DropdownMenuItem(text = { Column { Text(product.name); Text("Stok: ${product.stock}", color = Grey, fontSize = 11.sp) } }, onClick = { line.name = product.name; line.expanded = false })
+                            }
+                            if (line.name.isNotBlank() && products.none { it.name.equals(line.name.trim(), ignoreCase = true) }) {
+                                DropdownMenuItem(text = { Text("Gunakan produk baru: ${line.name}", color = Purple) }, onClick = { line.expanded = false })
+                            }
+                        }
+                    }
+                    OutlinedTextField(value = line.quantity, onValueChange = { line.quantity = it.filter(Char::isDigit) }, label = { Text("Jumlah") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                    OutlinedTextField(value = line.total, onValueChange = { line.total = it.filter(Char::isDigit) }, label = { Text("Total harga produk (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                }
+            }
+        }
+        OutlinedButton(onClick = { lines.add(OrderLineDraft()) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Purple)) { Text("＋ Tambah Produk") }
 
+        Divider(color = DarkCard)
         Text("Metode Pembayaran", color = Grey, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilterChip(
-                selected = paymentMethod == "cod",
-                onClick = { paymentMethod = "cod" },
-                label = { Text("COD") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Purple,
-                    selectedLabelColor = White,
-                    labelColor = Grey
-                )
-            )
-            FilterChip(
-                selected = paymentMethod == "non_cod",
-                onClick = { paymentMethod = "non_cod" },
-                label = { Text("Non-COD") },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = Purple,
-                    selectedLabelColor = White,
-                    labelColor = Grey
-                )
-            )
+            FilterChip(selected = paymentMethod == "cod", onClick = { paymentMethod = "cod" }, label = { Text("COD") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Purple, selectedLabelColor = White, labelColor = Grey))
+            FilterChip(selected = paymentMethod == "non_cod", onClick = { paymentMethod = "non_cod" }, label = { Text("NONCOD") }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Purple, selectedLabelColor = White, labelColor = Grey))
         }
-
-        Divider(color = DarkCard)
-
-        Text(
-            "Informasi Pengiriman",
-            color = White,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        OutlinedTextField(
-            value = courier,
-            onValueChange = { courier = it },
-            label = { Text("Kurir") },
-            modifier = Modifier.fillMaxWidth(),
-            colors = fieldColors()
-        )
-
-        OutlinedTextField(
-            value = tracking,
-            onValueChange = { tracking = it },
-            label = { Text("Nomor resi") },
-            modifier = Modifier.fillMaxWidth(),
-            colors = fieldColors()
-        )
-                ExposedDropdownMenuBox(
-            expanded = cityExpanded,
-            onExpandedChange = {
-                cityExpanded = !cityExpanded
-            }
-        ) {
-            OutlinedTextField(
-                value = city,
-                onValueChange = {
-                    city = it
-                    cityExpanded = true
-                },
-                label = { Text("Tujuan / Kota") },
-                trailingIcon = {
-                    ExposedDropdownMenuDefaults.TrailingIcon(
-                        expanded = cityExpanded
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(),
-                colors = fieldColors()
-            )
-
-            ExposedDropdownMenu(
-                expanded = cityExpanded,
-                onDismissRequest = {
-                    cityExpanded = false
-                }
-            ) {
-                cities.filter {
-                    it.contains(city, ignoreCase = true)
-                }.forEach { item ->
-                    DropdownMenuItem(
-                        text = { Text(item) },
-                        onClick = {
-                            city = item
-                            cityExpanded = false
-                        }
-                    )
-                }
-            }
-        }
-
-        OutlinedTextField(
-            value = recipient,
-            onValueChange = { recipient = it },
-            label = { Text("Nama penerima") },
-            modifier = Modifier.fillMaxWidth(),
-            colors = fieldColors()
-        )
-
-        OutlinedTextField(
-            value = phone,
-            onValueChange = { phone = it },
-            label = { Text("Nomor HP penerima") },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Phone
-            ),
-            modifier = Modifier.fillMaxWidth(),
-            colors = fieldColors()
-        )
-
-        OutlinedTextField(
-            value = address,
-            onValueChange = { address = it },
-            label = { Text("Alamat lengkap") },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-            colors = fieldColors()
-        )
-
-        if (error.isNotBlank()) {
-            Text(
-                error,
-                color = Red
-            )
-        }
-
+        if (error.isNotBlank()) Text(error, color = Red)
         Button(
             onClick = {
+                val parsedLines = lines.mapNotNull { line ->
+                    val name = line.name.trim()
+                    val qty = line.quantity.toIntOrNull() ?: 0
+                    val total = line.total.toLongOrNull() ?: -1L
+                    val product = products.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    if (name.isBlank() || qty < 1 || total < 0) null
+                    else OrderLineData(product?.id ?: 0L, name, qty, total)
+                }
                 error = when {
-                    selectedProduct == null ->
-                        "Pilih produk terlebih dahulu."
-
-                    quantity <= 0 ->
-                        "Jumlah harus lebih dari 0."
-
-                    quantity > stock ->
-                        "Stok tidak mencukupi. Tersedia: $stock."
-
-                    orderNumber.isBlank() ->
-                        "Nomor pesanan wajib diisi."
-
-                    orderDate.isBlank() ->
-                        "Tanggal pesanan wajib dipilih."
-
-                    courier.isBlank() ->
-                        "Kurir wajib diisi."
-
-                    tracking.isBlank() ->
-                        "Nomor resi wajib diisi."
-
-                    city.isBlank() ->
-                        "Tujuan wajib diisi."
-
-                    recipient.isBlank() ->
-                        "Nama penerima wajib diisi."
-
-                    phone.isBlank() ->
-                        "Nomor HP wajib diisi."
-
-                    address.isBlank() ->
-                        "Alamat wajib diisi."
-
+                    orderNumber.isBlank() -> "Nomor pesanan wajib diisi."
+                    !Regex("\\d{2}-\\d{2}-\\d{4}").matches(orderDate) -> "Tanggal harus menggunakan format DD-MM-YYYY."
+                    parsedLines.size != lines.size || parsedLines.isEmpty() -> "Lengkapi nama produk, jumlah, dan total harga setiap produk."
                     else -> ""
                 }
-
-                if (error.isBlank() && selectedProduct != null) {
-                    onSave(
-                        createOrder(
-                            old = order,
-                            platform = platform,
-                            product = selectedProduct,
-                            quantity = quantity,
-                            orderNumber = orderNumber,
-                            orderDate = orderDate,
-                            courier = courier,
-                            tracking = tracking,
-                            city = city,
-                            recipient = recipient,
-                            phone = phone,
-                            address = address,
-                            paymentMethod = paymentMethod
-                        )
-                    )
+                if (error.isBlank()) {
+                    val total = parsedLines.sumOf { it.totalPrice }
+                    val first = parsedLines.first()
+                    onSave(OrderData(
+                        id = System.currentTimeMillis(), platform = platform,
+                        product = parsedLines.joinToString(", ") { it.productName },
+                        quantity = parsedLines.sumOf { it.quantity }.toString(),
+                        price = total.toString(), orderNumber = orderNumber.trim(), orderDate = orderDate,
+                        status = "Diproses", paymentMethod = paymentMethod,
+                        productId = first.productId, items = parsedLines
+                    ))
                 }
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Purple
-            )
-        ) {
-            Text("Simpan Pesanan", color = White)
-        }
-
-        OutlinedButton(
-            onClick = onCancel,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Kembali", color = White)
-        }
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Purple)
+        ) { Text("Simpan Pesanan", color = White) }
+        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Kembali", color = White) }
+        if (loadingProducts) Text("Memuat katalog produk...", color = Grey)
+        TextButton(onClick = onRefreshProducts, modifier = Modifier.fillMaxWidth()) { Text("Muat ulang katalog", color = Purple) }
     }
-}
-private fun createOrder(
-    old: OrderData?,
-    platform: String,
-    product: ProductData,
-    quantity: Int,
-    orderNumber: String,
-    orderDate: String,
-    courier: String,
-    tracking: String,
-    city: String,
-    recipient: String,
-    phone: String,
-    address: String,
-    paymentMethod: String
-): OrderData {
-    return OrderData(
-        id = old?.id ?: System.currentTimeMillis(),
-        platform = platform,
-        product = product.displayName,
-        quantity = quantity.toString(),
-        price = product.price.toString(),
-        orderNumber = orderNumber,
-        orderDate = orderDate,
-        courier = courier,
-        tracking = tracking,
-        city = city,
-        recipient = recipient,
-        address = address,
-        status = old?.status ?: "Diproses",
-        paymentMethod = paymentMethod,
-        locked = old?.locked ?: false,
-        productId = product.id,
-        customerPhone = phone,
-        synced = old?.synced ?: false,
-        remoteOrderId = old?.remoteOrderId ?: 0L
-    )
 }
 
 @Composable

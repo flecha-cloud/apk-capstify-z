@@ -127,6 +127,22 @@ private fun CapstifyApp(api: CapstifyApi) {
                         else -> "Diproses"
                     }
                     val remoteId = item.optLong("id")
+                    val shippingDetails = try { org.json.JSONObject(item.optString("shipping_notes", "{}")) } catch (_: Exception) { org.json.JSONObject() }
+                    val remoteLines = try {
+                        val parsed = org.json.JSONArray(item.optString("items_json", "[]"))
+                        buildList {
+                            for (lineIndex in 0 until parsed.length()) {
+                                val line = parsed.optJSONObject(lineIndex) ?: continue
+                                if (line.isNull("productName")) continue
+                                add(OrderLineData(
+                                    productId = line.optLong("productId", 0L),
+                                    productName = line.optString("productName"),
+                                    quantity = line.optInt("quantity", 0),
+                                    totalPrice = line.optLong("totalPrice", 0L)
+                                ))
+                            }
+                        }
+                    } catch (_: Exception) { emptyList() }
                     remoteOrders.add(
                         OrderData(
                             id = remoteId,
@@ -138,16 +154,17 @@ private fun CapstifyApp(api: CapstifyApi) {
                             orderDate = displayDate,
                             courier = item.optString("courier"),
                             tracking = item.optString("tracking_number"),
-                            city = "",
-                            recipient = item.optString("customer_name"),
-                            address = item.optString("shipping_address"),
+                            city = shippingDetails.optString("city"),
+                            recipient = item.optString("customer_name").ifBlank { shippingDetails.optString("recipient") },
+                            address = shippingDetails.optString("address").ifBlank { item.optString("shipping_address") },
                             status = localStatus,
                             paymentMethod = item.optString("payment_method", "non_cod").lowercase(),
                             locked = true,
                             productId = 0L,
-                            customerPhone = item.optString("customer_phone"),
+                            customerPhone = item.optString("customer_phone").ifBlank { shippingDetails.optString("phone") },
                             synced = true,
-                            remoteOrderId = remoteId
+                            remoteOrderId = remoteId,
+                            items = remoteLines
                         )
                     )
                 }
@@ -316,19 +333,25 @@ private fun CapstifyApp(api: CapstifyApi) {
         },
         onCreateProcessingOrder = { order ->
             val remote = withContext(Dispatchers.IO) {
+                val lines = org.json.JSONArray().apply {
+                    val sourceItems = order.items.ifEmpty {
+                        listOf(OrderLineData(order.productId, order.product, order.quantity.toIntOrNull() ?: 1, order.price.toLongOrNull() ?: 0L))
+                    }
+                    sourceItems.forEach { line ->
+                        put(org.json.JSONObject()
+                            .put("productId", line.productId)
+                            .put("productName", line.productName)
+                            .put("quantity", line.quantity)
+                            .put("totalPrice", line.totalPrice))
+                    }
+                }
                 val result = api.post(
                     "/api/apk/orders",
                     org.json.JSONObject()
                         .put("orderNumber", order.orderNumber)
                         .put("platform", order.platform)
-                        .put("productId", order.productId)
-                        .put("quantity", order.quantity.toInt())
+                        .put("items", lines)
                         .put("orderDate", order.orderDate)
-                        .put("customerName", order.recipient)
-                        .put("customerPhone", order.customerPhone)
-                        .put("address", "${order.address}, ${order.city}".trim(' ', ','))
-                        .put("courier", order.courier)
-                        .put("trackingNumber", order.tracking)
                         .put("paymentStatus", "unpaid")
                         .put("paymentMethod", order.paymentMethod)
                 )
@@ -342,11 +365,18 @@ private fun CapstifyApp(api: CapstifyApi) {
             loadProducts()
             remote
         },
-        onUpdateOrderStatus = { remoteOrderId, status ->
+        onUpdateOrderStatus = { order, status ->
             withContext(Dispatchers.IO) {
+                val shipping = org.json.JSONObject()
+                    .put("courier", order.courier)
+                    .put("trackingNumber", order.tracking)
+                    .put("city", order.city)
+                    .put("recipient", order.recipient)
+                    .put("phone", order.customerPhone)
+                    .put("address", order.address)
                 api.post(
-                    "/api/orders/$remoteOrderId/status",
-                    org.json.JSONObject().put("status", status)
+                    "/api/orders/${order.remoteOrderId}/status",
+                    org.json.JSONObject().put("status", status).put("shipping", shipping)
                 )
             }
             loadProducts()
