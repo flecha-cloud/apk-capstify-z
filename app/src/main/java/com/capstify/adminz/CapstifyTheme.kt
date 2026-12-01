@@ -17,12 +17,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 data class CapstifyTheme(
-    val background: Long = 0xFF101218,
-    val panel: Long = 0xFF1B1F29,
-    val panelAlt: Long = 0xFF232936,
+    val background: Long = 0xFF000000,
+    val panel: Long = 0xFF2B1245,
+    val panelAlt: Long = 0xFF421B68,
     val text: Long = 0xFFFFFFFF,
-    val muted: Long = 0xFFAAA8B6,
-    val accent: Long = 0xFF9BCB45,
+    val muted: Long = 0xFFD0C0DF,
+    val accent: Long = 0xFFA855F7,
     val font: String = "Default",
     val backgroundImage: String = ""
 )
@@ -32,12 +32,12 @@ private const val THEME_PREFS = "capstify_theme_settings"
 fun loadCapstifyTheme(context: Context): CapstifyTheme {
     val p = context.getSharedPreferences(THEME_PREFS, Context.MODE_PRIVATE)
     return CapstifyTheme(
-        background = p.getLong("background", 0xFF101218),
-        panel = p.getLong("panel", 0xFF1B1F29),
-        panelAlt = p.getLong("panelAlt", 0xFF232936),
+        background = p.getLong("background", 0xFF000000),
+        panel = p.getLong("panel", 0xFF2B1245),
+        panelAlt = p.getLong("panelAlt", 0xFF421B68),
         text = p.getLong("text", 0xFFFFFFFF),
-        muted = p.getLong("muted", 0xFFAAA8B6),
-        accent = p.getLong("accent", 0xFF9BCB45),
+        muted = p.getLong("muted", 0xFFD0C0DF),
+        accent = p.getLong("accent", 0xFFA855F7),
         font = p.getString("font", "Default") ?: "Default",
         backgroundImage = p.getString("backgroundImage", "") ?: ""
     )

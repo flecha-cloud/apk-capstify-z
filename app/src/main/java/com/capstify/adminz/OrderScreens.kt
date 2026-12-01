@@ -31,10 +31,10 @@ import java.util.Date
 import java.util.Locale
 
 private val Black = Color(0xFF000000)
-private val Purple = Color(0xFF760FFA)
+private val Purple = Color(0xFFA855F7)
 private val White = Color(0xFFFFFFFF)
-private val Grey = Color(0xFFAAA3B5)
-private val DarkCard = Color(0xFF17131F)
+private val Grey = Color(0xFFD0C0DF)
+private val DarkCard = Color(0xFF2B1245)
 private val Green = Color(0xFF43D69B)
 private val Red = Color(0xFFFF6262)
 
@@ -714,14 +714,15 @@ fun OrderEditor(
             Text("Status: ${order.status}", color = White)
             if (order.status in listOf("OTW Kirim", "Dah Kelar Bre")) {
                 if (order.refundAmount > 0L) {
-                    Text("Total refund tercatat: Rp${java.text.NumberFormat.getIntegerInstance(Locale("id", "ID")).format(order.refundAmount)} (${if (order.refundAmount >= (order.price.toLongOrNull() ?: Long.MAX_VALUE)) "Penuh" else "Sebagian"})", color = Grey)
+                    Text("Pengurang refund tercatat: Rp${java.text.NumberFormat.getIntegerInstance(Locale("id", "ID")).format(order.refundAmount)}", color = Grey)
+                } else {
+                    Button(
+                        onClick = { refundInput = ""; returnStockInput = false; showRefundDialog = true },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Purple)
+                    ) { Text("Catat Refund", color = White) }
                 }
                 Text("Stok barang dikembalikan: ${if (order.stockReturned) "Ya" else "Tidak"}", color = Grey)
-                Button(
-                    onClick = { refundInput = order.refundAmount.toString(); returnStockInput = false; showRefundDialog = true },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Purple)
-                ) { Text("Catat / Perbarui Refund", color = White) }
             }
 
 
@@ -762,8 +763,8 @@ fun OrderEditor(
                     title = { Text("Catat Refund", color = White) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Masukkan TOTAL refund kumulatif (bukan nominal tambahan).", color = Grey)
-                            OutlinedTextField(value = refundInput, onValueChange = { refundInput = it.filter { ch -> ch.isDigit() } }, label = { Text("Total refund (Rp)") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                            Text("Masukkan nominal pengurang pendapatan. Gabungkan biaya ongkir/kerugian jika ada. Hanya dicatat satu kali.", color = Grey)
+                            OutlinedTextField(value = refundInput, onValueChange = { refundInput = it.filter { ch -> ch.isDigit() } }, label = { Text("Pengurang pendapatan (Rp)") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                             if (error.isNotBlank()) Text(error, color = Red)
                             if (!order.stockReturned) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -778,8 +779,8 @@ fun OrderEditor(
                     confirmButton = {
                         TextButton(enabled = !refundLoading, onClick = {
                             val amount = refundInput.toLongOrNull() ?: 0L
-                            if (amount <= 0L || amount < order.refundAmount || amount > (order.price.toLongOrNull() ?: 0L)) {
-                                error = "Nominal harus lebih dari 0, tidak boleh turun, dan maksimal sebesar nilai pesanan."
+                            if (amount <= 0L || amount > 1_000_000_000_000L || order.refundAmount > 0L) {
+                                error = "Nominal harus lebih dari 0 dan refund hanya dapat dicatat satu kali."
                             } else {
                                 refundLoading = true
                                 error = ""
