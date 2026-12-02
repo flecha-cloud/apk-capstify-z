@@ -116,17 +116,17 @@ private fun CapstifyApp(api: CapstifyApi) {
                             }.format(date)
                         } ?: isoDate
                     } catch (_: Exception) { isoDate }
-                    val remoteStatus = item.optString("order_status", "processing").lowercase()
+                    val remoteStatus = item.optString("order_status", "new").lowercase()
                     val localStatus = when (remoteStatus) {
-                        "new", "pending" -> "Menunggu Proses"
-                        "processing" -> "Diproses"
-                        "packed" -> "Dikemas"
-                        "shipped" -> "OTW Kirim"
-                        "delivered", "completed" -> "Dah Kelar Bre"
+                        "new", "pending" -> "Belum Diproses"
+                        "processing" -> "Sedang Diproses"
+                        "packed" -> "Siap Dikirim"
+                        "shipped" -> "Dalam Perjalanan"
+                        "delivered", "completed" -> "Selesai"
                         "cancelled" -> "Dibatalkan"
                         "partially_refunded" -> "Refund Sebagian"
                         "refunded" -> "Refund Penuh"
-                        else -> "Diproses"
+                        else -> "Belum Diproses"
                     }
                     val remoteId = item.optLong("id")
                     val shippingDetails = try { org.json.JSONObject(item.optString("shipping_notes", "{}")) } catch (_: Exception) { org.json.JSONObject() }
@@ -168,7 +168,10 @@ private fun CapstifyApp(api: CapstifyApi) {
                             remoteOrderId = remoteId,
                             items = remoteLines,
                             refundAmount = item.optLong("refund_amount", 0L),
-                            stockReturned = item.optInt("stock_returned", 0) == 1
+                            stockReturned = item.optInt("stock_returned", 0) == 1,
+                            createdAt = item.optString("created_at"),
+                            shippedAt = item.optString("shipped_at"),
+                            completedAt = item.optString("delivered_at")
                         )
                     )
                 }
@@ -363,7 +366,7 @@ private fun CapstifyApp(api: CapstifyApi) {
                 if (remoteId <= 0L) throw java.io.IOException("Website tidak mengembalikan ID pesanan.")
                 RemoteOrderResult(
                     id = remoteId,
-                    status = result.optString("orderStatus", "processing").lowercase()
+                    status = result.optString("orderStatus", "new").lowercase()
                 )
             }
             loadProducts()

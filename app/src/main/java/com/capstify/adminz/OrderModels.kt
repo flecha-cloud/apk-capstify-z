@@ -42,7 +42,7 @@ data class OrderData(
     val city: String = "",
     val recipient: String = "",
     val address: String = "",
-    val status: String = "Diproses",
+    val status: String = "Belum Diproses",
     val paymentMethod: String = "non_cod",
     val locked: Boolean = false,
     val productId: Long = 0L,
@@ -51,7 +51,10 @@ data class OrderData(
     val remoteOrderId: Long = 0L,
     val items: List<OrderLineData> = emptyList(),
     val refundAmount: Long = 0L,
-    val stockReturned: Boolean = false
+    val stockReturned: Boolean = false,
+    val createdAt: String = "",
+    val shippedAt: String = "",
+    val completedAt: String = ""
 )
 
 object OrderStorage {
@@ -92,7 +95,7 @@ object OrderStorage {
                             city = item.optString("city"),
                             recipient = item.optString("recipient"),
                             address = item.optString("address"),
-                            status = item.optString("status", "Diproses"),
+                            status = item.optString("status", "Belum Diproses"),
                             paymentMethod = item.optString("paymentMethod", "non_cod"),
                             locked = item.optBoolean("locked", false),
                             productId = item.optLong("productId", 0L),
@@ -101,6 +104,9 @@ object OrderStorage {
                             remoteOrderId = item.optLong("remoteOrderId", 0L),
                             refundAmount = item.optLong("refundAmount", 0L),
                             stockReturned = item.optBoolean("stockReturned", false),
+                            createdAt = item.optString("createdAt"),
+                            shippedAt = item.optString("shippedAt"),
+                            completedAt = item.optString("completedAt"),
                             items = item.optJSONArray("items")?.let { lines ->
                                 buildList {
                                     for (lineIndex in 0 until lines.length()) {
@@ -152,6 +158,9 @@ object OrderStorage {
                 put("remoteOrderId", order.remoteOrderId)
                 put("refundAmount", order.refundAmount)
                 put("stockReturned", order.stockReturned)
+                put("createdAt", order.createdAt)
+                put("shippedAt", order.shippedAt)
+                put("completedAt", order.completedAt)
                 put("items", JSONArray().apply {
                     order.items.forEach { line ->
                         put(JSONObject().apply {

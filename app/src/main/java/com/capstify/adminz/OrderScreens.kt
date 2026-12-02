@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.Calendar
+import java.util.TimeZone
 
 private val Black = Color(0xFF0B0A10)
 private val Purple = Color(0xFFFF4FA3)
@@ -130,6 +132,7 @@ fun LoginScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderHomeScreen(
     userName: String,
@@ -153,6 +156,7 @@ fun OrderHomeScreen(
     var showForm by remember { mutableStateOf(false) }
     var celebration by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
+    var selectedRecapTab by remember { mutableIntStateOf(0) }
 
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -218,10 +222,11 @@ fun OrderHomeScreen(
                         try {
                             val remote = onCreateProcessingOrder(order)
                             val localStatus = when (remote.status) {
-                                "packed" -> "Dikemas"
-                                "shipped" -> "OTW Kirim"
-                                "delivered" -> "Dah Kelar Bre"
-                                else -> "Diproses"
+                                "processing" -> "Sedang Diproses"
+                                "packed" -> "Siap Dikirim"
+                                "shipped" -> "Dalam Perjalanan"
+                                "delivered", "completed" -> "Selesai"
+                                else -> "Belum Diproses"
                             }
                             val processed = order.copy(
                                 status = localStatus,
@@ -250,10 +255,10 @@ fun OrderHomeScreen(
                     scope.launch {
                         try {
                             val apiStatus = when (nextStatus) {
-                                "Diproses" -> "processing"
-                                "Dikemas" -> "packed"
-                                "OTW Kirim" -> "shipped"
-                                "Dah Kelar Bre" -> "delivered"
+                                "Sedang Diproses" -> "processing"
+                                "Siap Dikirim" -> "packed"
+                                "Dalam Perjalanan" -> "shipped"
+                                "Selesai" -> "delivered"
                                 else -> throw IllegalArgumentException("Perubahan status tidak valid.")
                             }
                             onUpdateOrderStatus(order, apiStatus)
@@ -263,7 +268,7 @@ fun OrderHomeScreen(
                             })
                             showForm = false
                             selected = null
-                            if (nextStatus == "Dah Kelar Bre") celebration = true
+                            if (nextStatus == "Selesai") celebration = true
                             onRefreshProducts()
                         } catch (e: Exception) {
                             completionError = e.message ?: "Gagal memperbarui status di website."
@@ -407,6 +412,21 @@ fun OrderHomeScreen(
             )
         }
 
+        TabRow(
+            selectedTabIndex = selectedRecapTab,
+            containerColor = DarkCard,
+            contentColor = Purple
+        ) {
+            listOf("Detail Pesanan", "Harian", "Mingguan", "Bulanan").forEachIndexed { index, title ->
+                Tab(
+                    selected = selectedRecapTab == index,
+                    onClick = { selectedRecapTab = index },
+                    text = { Text(title, fontSize = 11.sp, color = if (selectedRecapTab == index) Purple else Grey) }
+                )
+            }
+        }
+
+        if (selectedRecapTab == 0) {
         Spacer(Modifier.height(16.dp))
 
         Button(
@@ -461,11 +481,11 @@ fun OrderHomeScreen(
         ) {
             listOf(
                 "Semua",
-                "Menunggu Proses",
-                "Diproses",
-                "Dikemas",
-                "OTW Kirim",
-                "Dah Kelar Bre",
+                "Belum Diproses",
+                "Sedang Diproses",
+                "Siap Dikirim",
+                "Dalam Perjalanan",
+                "Selesai",
                 "Dibatalkan"
             ).forEach { status ->
                 FilterChip(
@@ -474,11 +494,11 @@ fun OrderHomeScreen(
                     label = {
                         Text(
                             when (status) {
-                                "Menunggu Proses" -> "Menunggu"
-                                "Diproses" -> "Proses"
-                                "Dikemas" -> "Dikemas"
-                                "OTW Kirim" -> "OTW"
-                                "Dah Kelar Bre" -> "Selesai"
+                                "Belum Diproses" -> "Belum"
+                                "Sedang Diproses" -> "Proses"
+                                "Siap Dikirim" -> "Siap Kirim"
+                                "Dalam Perjalanan" -> "Perjalanan"
+                                "Selesai" -> "Selesai"
                                 "Dibatalkan" -> "Batal"
                                 else -> "Semua"
                             },
@@ -608,6 +628,9 @@ fun OrderHomeScreen(
                 }
             }
         }
+        } else {
+            OrderRecapScreen(orders = orders, selectedTab = selectedRecapTab, modifier = Modifier.weight(1f))
+        }
     }
 
     if (celebration) {
@@ -618,13 +641,13 @@ fun OrderHomeScreen(
             containerColor = DarkCard,
             title = {
                 Text(
-                    "Dah Kelar Bre! 🎉",
+                    "Pesanan Selesai! 🎉",
                     color = Purple
                 )
             },
             text = {
                 Text(
-                    "Pesanan berhasil dikirim ke website dan stok telah diperbarui.",
+                    "Status pesanan berhasil diperbarui dan tersinkron ke website.",
                     color = White
                 )
             },
@@ -638,6 +661,124 @@ fun OrderHomeScreen(
         )
     }
 }
+private fun localDateFromTimestamp(value: String): String {
+    if (value.isBlank()) return ""
+    return try {
+        val input = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+        val date = input.parse(value) ?: return ""
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("Asia/Jakarta")
+        }.format(date)
+    } catch (_: Exception) { "" }
+}
+
+private fun orderCreatedDay(order: OrderData): String =
+    localDateFromTimestamp(order.createdAt).ifBlank {
+        try {
+            val parsed = SimpleDateFormat("dd-MM-yyyy", Locale("id", "ID")).parse(order.orderDate)
+            if (parsed == null) "" else SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parsed)
+        } catch (_: Exception) { "" }
+    }
+
+@Composable
+private fun OrderRecapScreen(orders: List<OrderData>, selectedTab: Int, modifier: Modifier = Modifier) {
+    val zone = TimeZone.getTimeZone("Asia/Jakarta")
+    val today = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = zone }.format(Date()) }
+    val calendar = remember(today) {
+        Calendar.getInstance(zone).apply {
+            time = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(today) ?: Date()
+            firstDayOfWeek = Calendar.MONDAY
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+        }
+    }
+    val from: String
+    val to: String
+    val title: String
+    when (selectedTab) {
+        1 -> { from = today; to = today; title = "Rekap Harian — $today" }
+        2 -> {
+            from = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(calendar.time)
+            val end = (calendar.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 6) }
+            to = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(end.time)
+            title = "Rekap Mingguan — $from s.d. $to"
+        }
+        else -> {
+            val month = today.substring(0, 7)
+            from = "$month-01"
+            val end = (calendar.clone() as Calendar).apply {
+                time = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(today) ?: Date()
+                set(Calendar.DAY_OF_MONTH, getActualMaximum(Calendar.DAY_OF_MONTH))
+            }
+            to = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(end.time)
+            title = "Rekap Bulanan — ${SimpleDateFormat("MMMM yyyy", Locale("id", "ID")).format(end.time)}"
+        }
+    }
+    val inPeriod = orders.filter { val day = orderCreatedDay(it); day >= from && day <= to }
+    val shippedInPeriod = orders.filter { val day = localDateFromTimestamp(it.shippedAt); day.isNotBlank() && day >= from && day <= to }
+    val inTransit = orders.filter { it.status == "Dalam Perjalanan" }
+    val orderCount = inPeriod.size
+    val shippedQuantity = shippedInPeriod.sumOf { it.quantity.toIntOrNull() ?: 0 }
+    val transitQuantity = inTransit.sumOf { it.quantity.toIntOrNull() ?: 0 }
+    val revenue = inPeriod.filter { it.status != "Dibatalkan" }.sumOf {
+        ((it.price.toLongOrNull() ?: 0L) - it.refundAmount).coerceAtLeast(0L)
+    }
+    val moneyFormat = java.text.NumberFormat.getCurrencyInstance(Locale("id", "ID"))
+
+    Column(modifier = modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Text(title, color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        if (selectedTab == 0) {
+            Text("Daftar pesanan dari database yang sama dengan halaman Pesanan.", color = Grey, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                listOf("No.", "Tanggal Pesanan", "No. Pesanan", "Platform", "Pembayaran", "Produk", "Jumlah", "Harga", "Status").forEach { h ->
+                    Text(h, color = Purple, fontSize = 10.sp, modifier = Modifier.width(115.dp).padding(5.dp))
+                }
+            }
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(orders.sortedByDescending { it.remoteOrderId }.withIndex().toList()) { indexed ->
+                    val order = indexed.value
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()).background(DarkCard, RoundedCornerShape(8.dp)).padding(vertical = 8.dp)) {
+                        val statusLabel = if (localDateFromTimestamp(order.shippedAt) == today && order.status == "Dalam Perjalanan") "Dikirim Hari Ini" else order.status
+                        listOf(
+                            (indexed.index + 1).toString(), order.orderDate, order.orderNumber, order.platform,
+                            if (order.paymentMethod == "cod") "COD" else "Non-COD",
+                            order.items.joinToString { it.productName }.ifBlank { order.product },
+                            order.quantity, moneyFormat.format(order.price.toLongOrNull() ?: 0L), statusLabel
+                        ).forEach { value -> Text(value, color = White, fontSize = 10.sp, modifier = Modifier.width(115.dp).padding(5.dp)) }
+                    }
+                }
+            }
+        } else {
+            Spacer(Modifier.height(12.dp))
+            RecapMetric(if (selectedTab == 1) "Jumlah Pesanan Hari Ini" else "Jumlah Pesanan pada Periode", orderCount.toString())
+            RecapMetric("Jumlah Barang Dikirim pada Periode", shippedQuantity.toString())
+            RecapMetric("Jumlah Barang Dalam Perjalanan Saat Ini", transitQuantity.toString())
+            RecapMetric("Total Pendapatan", moneyFormat.format(revenue))
+            Spacer(Modifier.height(12.dp))
+            Text("Aktivitas pesanan", color = White, fontWeight = FontWeight.SemiBold)
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(inPeriod.sortedByDescending { it.remoteOrderId }) { order ->
+                    Column(modifier = Modifier.fillMaxWidth().background(DarkCard, RoundedCornerShape(10.dp)).padding(12.dp)) {
+                        Text(order.orderNumber, color = White, fontWeight = FontWeight.Bold)
+                        Text("Dibuat: ${orderCreatedDay(order).ifBlank { order.orderDate }} · Dikirim: ${localDateFromTimestamp(order.shippedAt).ifBlank { "—" }} · Selesai: ${localDateFromTimestamp(order.completedAt).ifBlank { "—" }}", color = Grey, fontSize = 10.sp)
+                        Text("${order.platform} · ${order.quantity} barang · ${moneyFormat.format(order.price.toLongOrNull() ?: 0L)} · ${order.status}", color = White, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecapMetric(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp).background(DarkCard, RoundedCornerShape(10.dp)).padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Grey, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(value, color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
 private class OrderLineDraft(
     initialName: String = "",
     initialQuantity: String = "1",
@@ -712,7 +853,7 @@ fun OrderEditor(
             }
             Text("Pembayaran: ${if (order.paymentMethod == "cod") "COD" else "Non-COD"}", color = White)
             Text("Status: ${order.status}", color = White)
-            if (order.status in listOf("OTW Kirim", "Dah Kelar Bre")) {
+            if (order.status in listOf("Dalam Perjalanan", "Selesai")) {
                 if (order.refundAmount > 0L) {
                     Text("Pengurang refund tercatat: Rp${java.text.NumberFormat.getIntegerInstance(Locale("id", "ID")).format(order.refundAmount)}", color = Grey)
                 } else {
@@ -726,7 +867,9 @@ fun OrderEditor(
             }
 
 
-            if (order.status == "Diproses" && order.remoteOrderId > 0L) {
+            if (order.status == "Belum Diproses" && order.remoteOrderId > 0L) {
+                Button(onClick = { onAdvance(order, "Sedang Diproses") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Mulai Proses Pengemasan", color = White) }
+            } else if (order.status == "Sedang Diproses" && order.remoteOrderId > 0L) {
                 Divider(color = DarkCard)
                 Text("Informasi Pengiriman", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(value = courier, onValueChange = { courier = it }, label = { Text("Kurir / Logistik") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
@@ -742,17 +885,17 @@ fun OrderEditor(
                             tracking.isBlank() -> "Nomor resi wajib diisi."
                             else -> ""
                         }
-                        if (error.isBlank()) onAdvance(order.copy(courier = courier, tracking = tracking, city = city, recipient = recipient, customerPhone = phone, address = address), "Dikemas")
+                        if (error.isBlank()) onAdvance(order.copy(courier = courier, tracking = tracking, city = city, recipient = recipient, customerPhone = phone, address = address), "Siap Dikirim")
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Purple)
-                ) { Text("Simpan Pengiriman & Mulai Dikemas", color = White) }
+                ) { Text("Siap Dikirim", color = White) }
                 if (error.isNotBlank()) Text(error, color = Red)
-            } else if (order.status == "Dikemas" && order.remoteOrderId > 0L) {
-                Button(onClick = { onAdvance(order, "OTW Kirim") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Tandai Dikirim", color = White) }
-            } else if (order.status == "OTW Kirim" && order.remoteOrderId > 0L) {
-                Button(onClick = { onAdvance(order, "Dah Kelar Bre") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Tandai Selesai", color = Black) }
-            } else if (order.status == "Dah Kelar Bre") {
+            } else if (order.status == "Siap Dikirim" && order.remoteOrderId > 0L) {
+                Button(onClick = { onAdvance(order, "Dalam Perjalanan") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Sudah Diserahkan ke Logistik", color = White) }
+            } else if (order.status == "Dalam Perjalanan" && order.remoteOrderId > 0L) {
+                Button(onClick = { onAdvance(order, "Selesai") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Tandai Selesai", color = Black) }
+            } else if (order.status == "Selesai") {
                 Text("Pesanan sudah selesai.", color = Green)
             }
             OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Kembali", color = White) }
@@ -880,7 +1023,7 @@ fun OrderEditor(
                         product = parsedLines.joinToString(", ") { it.productName },
                         quantity = parsedLines.sumOf { it.quantity }.toString(),
                         price = total.toString(), orderNumber = orderNumber.trim(), orderDate = orderDate,
-                        status = "Diproses", paymentMethod = paymentMethod,
+                        status = "Belum Diproses", paymentMethod = paymentMethod,
                         productId = first.productId, items = parsedLines
                     ))
                 }
@@ -998,10 +1141,10 @@ fun OrderCard(
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = when (order.status) {
-                        "Dah Kelar Bre" ->
+                        "Selesai" ->
                             Green.copy(alpha = 0.15f)
 
-                        "Dikemas", "OTW Kirim" ->
+                        "Siap Dikirim", "Dalam Perjalanan" ->
                             Purple.copy(alpha = 0.2f)
 
                         else ->
@@ -1011,8 +1154,8 @@ fun OrderCard(
                     Text(
                         order.status,
                         color = when (order.status) {
-                            "Dah Kelar Bre" -> Green
-                            "Dikemas", "OTW Kirim" -> Purple
+                            "Selesai" -> Green
+                            "Siap Dikirim", "Dalam Perjalanan" -> Purple
                             else -> White
                         },
                         fontSize = 11.sp,
