@@ -156,6 +156,7 @@ private fun CapstifyApp(api: CapstifyApi) {
                             orderDate = displayDate,
                             courier = item.optString("courier"),
                             tracking = item.optString("tracking_number"),
+                            trackingReceivedAt = item.optString("tracking_received_at"),
                             city = shippingDetails.optString("city"),
                             recipient = item.optString("customer_name").ifBlank { shippingDetails.optString("recipient") },
                             address = shippingDetails.optString("address").ifBlank { item.optString("shipping_address") },
@@ -377,6 +378,8 @@ private fun CapstifyApp(api: CapstifyApi) {
                 val shipping = org.json.JSONObject()
                     .put("courier", order.courier)
                     .put("trackingNumber", order.tracking)
+                    .put("trackingReceivedAt", order.trackingReceivedAt)
+                    .put("shippedAt", order.shippedAt)
                     .put("city", order.city)
                     .put("recipient", order.recipient)
                     .put("phone", order.customerPhone)

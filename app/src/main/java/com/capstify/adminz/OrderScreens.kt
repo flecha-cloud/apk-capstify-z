@@ -1,6 +1,7 @@
 package com.capstify.adminz
 
 import android.app.Activity
+import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 
 import androidx.compose.foundation.background
@@ -20,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -663,6 +665,8 @@ fun OrderHomeScreen(
 }
 private fun localDateFromTimestamp(value: String): String {
     if (value.isBlank()) return ""
+    if (value.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return value
+    if (value.contains("T00:00:00+07:00")) return value.take(10)
     return try {
         val input = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("UTC")
@@ -716,10 +720,11 @@ private fun OrderRecapScreen(orders: List<OrderData>, selectedTab: Int, modifier
         }
     }
     val inPeriod = orders.filter { val day = orderCreatedDay(it); day >= from && day <= to }
+    val receiptInPeriod = orders.filter { val day = localDateFromTimestamp(it.trackingReceivedAt); day.isNotBlank() && day >= from && day <= to }
     val shippedInPeriod = orders.filter { val day = localDateFromTimestamp(it.shippedAt); day.isNotBlank() && day >= from && day <= to }
+    val unprocessedInPeriod = inPeriod.count { it.status == "Belum Diproses" }
     val inTransit = orders.filter { it.status == "Dalam Perjalanan" }
     val orderCount = inPeriod.size
-    val shippedQuantity = shippedInPeriod.sumOf { it.quantity.toIntOrNull() ?: 0 }
     val transitQuantity = inTransit.sumOf { it.quantity.toIntOrNull() ?: 0 }
     val revenue = inPeriod.filter { it.status != "Dibatalkan" }.sumOf {
         ((it.price.toLongOrNull() ?: 0L) - it.refundAmount).coerceAtLeast(0L)
@@ -752,8 +757,10 @@ private fun OrderRecapScreen(orders: List<OrderData>, selectedTab: Int, modifier
             }
         } else {
             Spacer(Modifier.height(12.dp))
-            RecapMetric(if (selectedTab == 1) "Jumlah Pesanan Hari Ini" else "Jumlah Pesanan pada Periode", orderCount.toString())
-            RecapMetric("Jumlah Barang Dikirim pada Periode", shippedQuantity.toString())
+            RecapMetric(if (selectedTab == 1) "Order Masuk" else "Order Masuk pada Periode", orderCount.toString())
+            RecapMetric("Barang Sudah Ada Resi", receiptInPeriod.size.toString())
+            RecapMetric("Diserahkan ke Logistik", shippedInPeriod.size.toString())
+            RecapMetric("Barang Belum Diproses", unprocessedInPeriod.toString())
             RecapMetric("Jumlah Barang Dalam Perjalanan Saat Ini", transitQuantity.toString())
             RecapMetric("Total Pendapatan", moneyFormat.format(revenue))
             Spacer(Modifier.height(12.dp))
@@ -791,6 +798,38 @@ private class OrderLineDraft(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+private fun todayJakartaIso(): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("Asia/Jakarta")
+    }.format(Date())
+
+@Composable
+private fun ReportDateField(label: String, value: String, onValueChange: (String) -> Unit) {
+    val context = LocalContext.current
+    OutlinedButton(
+        onClick = {
+            val calendar = Calendar.getInstance(TimeZone.getTimeZone("Asia/Jakarta"))
+            try {
+                val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(value.take(10))
+                if (parsed != null) calendar.time = parsed
+            } catch (_: Exception) { }
+            DatePickerDialog(
+                context,
+                { _, year, month, day ->
+                    onValueChange(String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day))
+                },
+                calendar.get(Calendar.YEAR),
+                calendar.get(Calendar.MONTH),
+                calendar.get(Calendar.DAY_OF_MONTH)
+            ).show()
+        },
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = White)
+    ) {
+        Text("$label: $value", color = White)
+    }
+}
+
 @Composable
 fun OrderEditor(
     order: OrderData?,
@@ -812,6 +851,12 @@ fun OrderEditor(
     var paymentMethod by remember(order?.id) { mutableStateOf(order?.paymentMethod ?: "non_cod") }
     var courier by remember(order?.id) { mutableStateOf(order?.courier ?: "") }
     var tracking by remember(order?.id) { mutableStateOf(order?.tracking ?: "") }
+    var trackingReceivedDate by remember(order?.id) {
+        mutableStateOf(order?.trackingReceivedAt?.take(10)?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) } ?: todayJakartaIso())
+    }
+    var handoverDate by remember(order?.id) {
+        mutableStateOf(order?.shippedAt?.take(10)?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) } ?: todayJakartaIso())
+    }
     var city by remember(order?.id) { mutableStateOf(order?.city ?: "") }
     var recipient by remember(order?.id) { mutableStateOf(order?.recipient ?: "") }
     var phone by remember(order?.id) { mutableStateOf(order?.customerPhone ?: "") }
@@ -874,6 +919,7 @@ fun OrderEditor(
                 Text("Informasi Pengiriman", color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(value = courier, onValueChange = { courier = it }, label = { Text("Kurir / Logistik") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                 OutlinedTextField(value = tracking, onValueChange = { tracking = it }, label = { Text("Nomor resi") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
+                ReportDateField("Tanggal resi diterbitkan platform", trackingReceivedDate) { trackingReceivedDate = it }
                 OutlinedTextField(value = city, onValueChange = { city = it }, label = { Text("Tujuan / Kota (opsional)") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                 OutlinedTextField(value = recipient, onValueChange = { recipient = it }, label = { Text("Nama penerima (opsional)") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                 OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Nomor HP (opsional)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth(), colors = fieldColors())
@@ -885,14 +931,15 @@ fun OrderEditor(
                             tracking.isBlank() -> "Nomor resi wajib diisi."
                             else -> ""
                         }
-                        if (error.isBlank()) onAdvance(order.copy(courier = courier, tracking = tracking, city = city, recipient = recipient, customerPhone = phone, address = address), "Siap Dikirim")
+                        if (error.isBlank()) onAdvance(order.copy(courier = courier, tracking = tracking, trackingReceivedAt = trackingReceivedDate, city = city, recipient = recipient, customerPhone = phone, address = address), "Siap Dikirim")
                     },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Purple)
                 ) { Text("Siap Dikirim", color = White) }
                 if (error.isNotBlank()) Text(error, color = Red)
             } else if (order.status == "Siap Dikirim" && order.remoteOrderId > 0L) {
-                Button(onClick = { onAdvance(order, "Dalam Perjalanan") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Sudah Diserahkan ke Logistik", color = White) }
+                ReportDateField("Tanggal diserahkan ke logistik", handoverDate) { handoverDate = it }
+                Button(onClick = { onAdvance(order.copy(shippedAt = handoverDate), "Dalam Perjalanan") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Purple)) { Text("Sudah Diserahkan ke Logistik", color = White) }
             } else if (order.status == "Dalam Perjalanan" && order.remoteOrderId > 0L) {
                 Button(onClick = { onAdvance(order, "Selesai") }, modifier = Modifier.fillMaxWidth().height(52.dp), colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Tandai Selesai", color = Black) }
             } else if (order.status == "Selesai") {

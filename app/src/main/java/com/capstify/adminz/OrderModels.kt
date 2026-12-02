@@ -39,6 +39,7 @@ data class OrderData(
     val orderDate: String,
     val courier: String = "",
     val tracking: String = "",
+    val trackingReceivedAt: String = "",
     val city: String = "",
     val recipient: String = "",
     val address: String = "",
@@ -92,6 +93,7 @@ object OrderStorage {
                             orderDate = item.optString("orderDate"),
                             courier = item.optString("courier"),
                             tracking = item.optString("tracking"),
+                            trackingReceivedAt = item.optString("trackingReceivedAt"),
                             city = item.optString("city"),
                             recipient = item.optString("recipient"),
                             address = item.optString("address"),
@@ -146,6 +148,7 @@ object OrderStorage {
                 put("orderDate", order.orderDate)
                 put("courier", order.courier)
                 put("tracking", order.tracking)
+                put("trackingReceivedAt", order.trackingReceivedAt)
                 put("city", order.city)
                 put("recipient", order.recipient)
                 put("address", order.address)
