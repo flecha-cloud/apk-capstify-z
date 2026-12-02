@@ -831,6 +831,7 @@ private fun ReportDateField(label: String, value: String, onValueChange: (String
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun OrderEditor(
     order: OrderData?,
     products: List<ProductData>,
