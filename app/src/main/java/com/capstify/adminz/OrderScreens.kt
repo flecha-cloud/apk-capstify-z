@@ -30,13 +30,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Black = Color(0xFF101D2B)
-private val Purple = Color(0xFF18A999)
-private val White = Color(0xFFF7FAFC)
-private val Grey = Color(0xFFB6C6D2)
-private val DarkCard = Color(0xFF1B2D3D)
-private val Green = Color(0xFF35C99A)
-private val Red = Color(0xFFFF7185)
+private val Black = Color(0xFF0B0A10)
+private val Purple = Color(0xFFFF4FA3)
+private val White = Color(0xFFFFF7FB)
+private val Grey = Color(0xFFD9C8D3)
+private val DarkCard = Color(0xFF1B141D)
+private val Green = Color(0xFF65D6A5)
+private val Red = Color(0xFFFF6B9F)
 
 @Composable
 fun LoginScreen(
