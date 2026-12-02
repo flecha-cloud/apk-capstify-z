@@ -18,11 +18,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private val AppBlack = Color(0xFF000000)
-private val AppPurple = Color(0xFFA855F7)
-private val AppWhite = Color(0xFFFFFFFF)
-private val AppGrey = Color(0xFFD0C0DF)
-private val AppCard = Color(0xFF2B1245)
+private val AppBlack = Color(0xFF101D2B)
+private val AppPurple = Color(0xFF18A999)
+private val AppWhite = Color(0xFFF7FAFC)
+private val AppGrey = Color(0xFFB6C6D2)
+private val AppCard = Color(0xFF1B2D3D)
 
 class MainActivity : ComponentActivity() {
 
